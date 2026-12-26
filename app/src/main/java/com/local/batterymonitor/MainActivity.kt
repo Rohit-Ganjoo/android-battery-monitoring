@@ -37,9 +37,12 @@ import com.local.batterymonitor.data.AppPreferences
 import com.local.batterymonitor.ui.AppsViewModel
 import com.local.batterymonitor.ui.GraphViewModel
 import com.local.batterymonitor.ui.MainViewModel
+import com.local.batterymonitor.ui.ReportsViewModel
 import com.local.batterymonitor.ui.screens.AppsScreen
 import com.local.batterymonitor.ui.screens.GraphScreen
 import com.local.batterymonitor.ui.screens.OverviewScreen
+import com.local.batterymonitor.ui.screens.RecordingHealthScreen
+import com.local.batterymonitor.ui.screens.ReportsScreen
 import com.local.batterymonitor.ui.screens.SettingsScreen
 import com.local.batterymonitor.ui.theme.BatteryColors
 import com.local.batterymonitor.ui.theme.BatteryMonitorTheme
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val graphViewModel: GraphViewModel by viewModels()
     private val appsViewModel: AppsViewModel by viewModels()
+    private val reportsViewModel: ReportsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     graphViewModel = graphViewModel,
                     appsViewModel = appsViewModel,
+                    reportsViewModel = reportsViewModel,
                     supportedRefreshRates = supportedRates,
                     onExitApp = { finish() }
                 )
@@ -151,12 +156,15 @@ private fun BatteryMonitorApp(
     viewModel: MainViewModel,
     graphViewModel: GraphViewModel,
     appsViewModel: AppsViewModel,
+    reportsViewModel: ReportsViewModel,
     supportedRefreshRates: List<Int>,
     onExitApp: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showReports by rememberSaveable { mutableStateOf(false) }
+    var showHealthCheck by rememberSaveable { mutableStateOf(false) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
@@ -177,7 +185,12 @@ private fun BatteryMonitorApp(
     val selectedThemeId by viewModel.selectedThemeId.collectAsStateWithLifecycle()
     val graphPalette by viewModel.graphPalette.collectAsStateWithLifecycle()
     val matchAppIconToTheme by viewModel.matchAppIconToTheme.collectAsStateWithLifecycle()
+    val widgetAnimationEnabled by viewModel.widgetAnimationEnabled.collectAsStateWithLifecycle()
+    val sleepStartHour by viewModel.sleepStartHour.collectAsStateWithLifecycle()
+    val sleepEndHour by viewModel.sleepEndHour.collectAsStateWithLifecycle()
+    val morningNotificationEnabled by viewModel.morningNotificationEnabled.collectAsStateWithLifecycle()
     val refreshRateHz by viewModel.refreshRateHz.collectAsStateWithLifecycle()
+    val reportsUiState by reportsViewModel.uiState.collectAsStateWithLifecycle()
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -191,20 +204,27 @@ private fun BatteryMonitorApp(
 
     // Back button & predictive gesture navigation hierarchy:
     // Dialogs/dropdowns consume back automatically first.
-    // 1. Settings -> Overview
-    // 2. Apps Level 2 (category detail) -> Apps Level 1 (all categories)
-    // 3. Graph or Apps tab -> Overview
-    // 4. Overview -> double-press within 2s to exit (background recording keeps running!)
-    BackHandler(enabled = showSettings) {
+    // 1. Reports -> Settings
+    // 2. Settings -> Overview
+    // 3. Apps Level 2 (category detail) -> Apps Level 1 (all categories)
+    // 4. Graph or Apps tab -> Overview
+    // 5. Overview -> double-press within 2s to exit (background recording keeps running!)
+    BackHandler(enabled = showHealthCheck) {
+        showHealthCheck = false
+    }
+    BackHandler(enabled = !showHealthCheck && showReports) {
+        showReports = false
+    }
+    BackHandler(enabled = !showHealthCheck && !showReports && showSettings) {
         showSettings = false
     }
-    BackHandler(enabled = !showSettings && selectedTab == 2 && appsUiState.selectedCategoryId != null) {
+    BackHandler(enabled = !showHealthCheck && !showReports && !showSettings && selectedTab == 2 && appsUiState.selectedCategoryId != null) {
         appsViewModel.navigateBackToAllCategories()
     }
-    BackHandler(enabled = !showSettings && selectedTab != 0 && !(selectedTab == 2 && appsUiState.selectedCategoryId != null)) {
+    BackHandler(enabled = !showHealthCheck && !showReports && !showSettings && selectedTab != 0 && !(selectedTab == 2 && appsUiState.selectedCategoryId != null)) {
         selectedTab = 0
     }
-    BackHandler(enabled = !showSettings && selectedTab == 0) {
+    BackHandler(enabled = !showHealthCheck && !showReports && !showSettings && selectedTab == 0) {
         val now = System.currentTimeMillis()
         if (now - lastBackPressMs <= 2_000L) {
             onExitApp()
@@ -218,7 +238,7 @@ private fun BatteryMonitorApp(
         modifier = Modifier.fillMaxSize(),
         containerColor = BatteryColors.Background,
         bottomBar = {
-            if (!showSettings) {
+            if (!showSettings && !showReports && !showHealthCheck) {
                 NavigationBar(
                     containerColor = BatteryColors.Surface,
                     contentColor = BatteryColors.TextPrimary
@@ -263,11 +283,41 @@ private fun BatteryMonitorApp(
             if (LocalIsNothingTheme.current) {
                 NothingDotMatrixBackground(modifier = Modifier.fillMaxSize())
             }
-            if (showSettings) {
+            if (showHealthCheck) {
+                RecordingHealthScreen(
+                    isServiceRunning = isServiceRunning,
+                    permissions = permissions,
+                    sleepStartHour = sleepStartHour,
+                    sleepEndHour = sleepEndHour,
+                    morningNotificationEnabled = morningNotificationEnabled,
+                    onChangeSleepStartHour = viewModel::setSleepStartHour,
+                    onChangeSleepEndHour = viewModel::setSleepEndHour,
+                    onToggleMorningNotification = viewModel::setMorningNotificationEnabled,
+                    onStartRecording = { viewModel.startMonitoring() },
+                    onRequestNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    onBack = { showHealthCheck = false }
+                )
+            } else if (showReports) {
+                ReportsScreen(
+                    uiState = reportsUiState,
+                    onSelectPeriodType = reportsViewModel::selectPeriodType,
+                    onStepBack = { reportsViewModel.stepAnchor(-1) },
+                    onStepForward = { reportsViewModel.stepAnchor(1) },
+                    onGeneratePdf = reportsViewModel::generatePdf,
+                    onOpenPdf = reportsViewModel::openLastPdf,
+                    onSharePdf = reportsViewModel::shareLastPdf,
+                    onBack = { showReports = false }
+                )
+            } else if (showSettings) {
                 SettingsScreen(
                     selectedThemeId = selectedThemeId,
                     graphPalette = graphPalette,
                     matchAppIconToTheme = matchAppIconToTheme,
+                    widgetAnimationEnabled = widgetAnimationEnabled,
                     refreshRateHz = refreshRateHz,
                     supportedRefreshRates = supportedRefreshRates,
                     screenOnIntervalSec = screenOnIntervalSec,
@@ -276,11 +326,14 @@ private fun BatteryMonitorApp(
                     minuteCount = minuteCount,
                     onSelectTheme = viewModel::selectTheme,
                     onToggleMatchAppIcon = viewModel::setMatchAppIconToTheme,
+                    onToggleWidgetAnimation = viewModel::setWidgetAnimationEnabled,
                     onSetGraphColor = viewModel::setGraphColor,
                     onResetGraphColors = viewModel::resetGraphColors,
                     onSelectRefreshRate = viewModel::setRefreshRateHz,
                     onSelectScreenOnInterval = viewModel::setScreenOnInterval,
                     onSelectScreenOffInterval = viewModel::setScreenOffInterval,
+                    onOpenReports = { showReports = true },
+                    onOpenHealthCheck = { showHealthCheck = true },
                     onBack = { showSettings = false }
                 )
             } else {

@@ -17,6 +17,12 @@ import com.local.batterymonitor.data.AppPreferences
 import com.local.batterymonitor.data.BatteryDatabase
 import com.local.batterymonitor.data.BatteryReadingRaw
 import com.local.batterymonitor.data.RetentionManager
+import com.local.batterymonitor.battery.SleepHealthAnalyzer
+import com.local.batterymonitor.widget.BatteryWidgetProvider
+import androidx.core.app.NotificationCompat
+import android.app.NotificationManager
+import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,7 +65,9 @@ class BatteryMonitorService : Service() {
                     isScreenInteractive = true
                     serviceScope.launch {
                         recordBoundarySample(forceScreenOn = true)
+                        maybeSendMorningNotification()
                     }
+                    BatteryWidgetProvider.updateAll(this@BatteryMonitorService)
                     restartSamplingLoop()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
@@ -67,10 +75,35 @@ class BatteryMonitorService : Service() {
                     serviceScope.launch {
                         recordBoundarySample(forceScreenOn = false)
                     }
+                    BatteryWidgetProvider.updateAll(this@BatteryMonitorService)
                     restartSamplingLoop()
                 }
             }
         }
+    }
+
+    private suspend fun maybeSendMorningNotification() {
+        if (!prefs.morningNotificationEnabled) return
+        val cal = Calendar.getInstance()
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        if (hour < prefs.sleepEndHour || hour > prefs.sleepEndHour + 4) return
+        val dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+        if (prefs.lastMorningNotifDayKey == dayKey) return
+        val r = SleepHealthAnalyzer.analyzeLastNight(this)
+        if (!r.hasData) return
+        prefs.lastMorningNotifDayKey = dayKey
+
+        val drainTxt = r.drainPerHour?.let { String.format(Locale.US, " · %.1f %%/h", it) } ?: ""
+        val body = "${r.startPercent}% → ${r.endPercent}%$drainTxt · ${String.format(Locale.US, "%.0f%%", r.recordedPercent)} recorded"
+        val notif = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID)
+            .setSmallIcon(com.local.batterymonitor.R.drawable.ic_battery_monitor)
+            .setContentTitle("Last Night Battery Summary")
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        mgr.notify(1002, notif)
     }
 
     private suspend fun recordBoundarySample(forceScreenOn: Boolean) {
@@ -172,6 +205,9 @@ class BatteryMonitorService : Service() {
                 val notifInterval = if (reading.isScreenOn) 5_000L else 45_000L
                 if (reading.batteryPercent != lastNotifPercent || now - lastNotifUpdateMs >= notifInterval) {
                     NotificationHelper.updateNotification(this@BatteryMonitorService, reading)
+                    if (reading.batteryPercent != lastNotifPercent) {
+                        BatteryWidgetProvider.updateAll(this@BatteryMonitorService)
+                    }
                     lastNotifPercent = reading.batteryPercent
                     lastNotifUpdateMs = now
                 }

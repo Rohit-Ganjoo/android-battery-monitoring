@@ -62,6 +62,7 @@ fun SettingsScreen(
     selectedThemeId: AppThemeId,
     graphPalette: GraphPalette,
     matchAppIconToTheme: Boolean,
+    widgetAnimationEnabled: Boolean,
     refreshRateHz: Int,
     supportedRefreshRates: List<Int>,
     screenOnIntervalSec: Int,
@@ -70,11 +71,14 @@ fun SettingsScreen(
     minuteCount: Int,
     onSelectTheme: (AppThemeId) -> Unit,
     onToggleMatchAppIcon: (Boolean) -> Unit,
+    onToggleWidgetAnimation: (Boolean) -> Unit,
     onSetGraphColor: (GraphColorKey, Color) -> Unit,
     onResetGraphColors: () -> Unit,
     onSelectRefreshRate: (Int) -> Unit,
     onSelectScreenOnInterval: (Int) -> Unit,
     onSelectScreenOffInterval: (Int) -> Unit,
+    onOpenReports: () -> Unit,
+    onOpenHealthCheck: () -> Unit,
     onBack: () -> Unit
 ) {
     var advancedExpanded by remember { mutableStateOf(false) }
@@ -223,7 +227,7 @@ fun SettingsScreen(
                                     color = BatteryColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Uses the minimal dot-matrix icon when Nothing Style is active.",
+                                    text = "Switches the launcher icon to match any of the 5 themes.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BatteryColors.TextSecondary
                                 )
@@ -416,6 +420,109 @@ fun SettingsScreen(
                             color = BatteryColors.Warning
                         )
                     }
+                }
+            }
+        }
+
+        // Widget animation toggle
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+                border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Widget Animation",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Flowing water frames via ViewFlipper (pauses when screen is off or in Power Saver).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BatteryColors.TextSecondary
+                        )
+                    }
+                    Switch(checked = widgetAnimationEnabled, onCheckedChange = onToggleWidgetAnimation)
+                }
+            }
+        }
+
+        // Recording Health Check section
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenHealthCheck),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+                border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Recording Health Check",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Last night sleep report, gaps, permissions & brand tips.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BatteryColors.TextSecondary
+                        )
+                    }
+                    Text("›", color = BatteryColors.Accent, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Reports section (opens dedicated Reports screen)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenReports),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+                border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Reports",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Generate printable A4 PDF reports (Hour, Day, Week, Month) saved to Downloads.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BatteryColors.TextSecondary
+                        )
+                    }
+                    Text("›", color = BatteryColors.Accent, fontWeight = FontWeight.Bold)
                 }
             }
         }

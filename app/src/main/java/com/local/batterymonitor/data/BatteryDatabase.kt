@@ -12,14 +12,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatteryReadingRaw::class,
         BatteryReadingMinute::class,
         AppCategoryEntity::class,
-        AppCategoryOverrideEntity::class
+        AppCategoryOverrideEntity::class,
+        HourlySummaryEntity::class,
+        DailySummaryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BatteryDatabase : RoomDatabase() {
     abstract fun batteryDao(): BatteryDao
     abstract fun appCategoryDao(): AppCategoryDao
+    abstract fun summaryDao(): SummaryDao
 
     companion object {
         @Volatile
@@ -54,9 +57,73 @@ abstract class BatteryDatabase : RoomDatabase() {
                 BuiltInCategories.ALL.forEach { cat ->
                     db.execSQL(
                         "INSERT OR IGNORE INTO app_categories (id, name, isBuiltIn, sortOrder) VALUES (?, ?, ?, ?)",
-                        arrayOf(cat.id, cat.name, if (cat.isBuiltIn) 1 else 0, cat.sortOrder)
+                        arrayOf<Any>(cat.id, cat.name, if (cat.isBuiltIn) 1 else 0, cat.sortOrder)
                     )
                 }
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hourly_summary (
+                        hourStartMs INTEGER NOT NULL PRIMARY KEY,
+                        sampleCount INTEGER NOT NULL,
+                        coveredMs INTEGER NOT NULL,
+                        startPercent INTEGER NOT NULL,
+                        endPercent INTEGER NOT NULL,
+                        minPercent INTEGER NOT NULL,
+                        maxPercent INTEGER NOT NULL,
+                        avgPercent REAL NOT NULL,
+                        avgChargeCurrentMa REAL,
+                        maxChargeCurrentMa REAL,
+                        avgDischargeCurrentMa REAL,
+                        maxDischargeCurrentMa REAL,
+                        avgVoltageMv REAL NOT NULL,
+                        avgTempC REAL NOT NULL,
+                        maxTempC REAL NOT NULL,
+                        timeAbove40CMs INTEGER NOT NULL,
+                        screenOnMs INTEGER NOT NULL,
+                        screenOffMs INTEGER NOT NULL,
+                        wiredChargeMs INTEGER NOT NULL,
+                        wirelessChargeMs INTEGER NOT NULL,
+                        estimatedDrainMah REAL NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS daily_summary (
+                        dayStartMs INTEGER NOT NULL PRIMARY KEY,
+                        sampleCount INTEGER NOT NULL,
+                        coveredMs INTEGER NOT NULL,
+                        startPercent INTEGER NOT NULL,
+                        endPercent INTEGER NOT NULL,
+                        minPercent INTEGER NOT NULL,
+                        maxPercent INTEGER NOT NULL,
+                        avgPercent REAL NOT NULL,
+                        avgChargeCurrentMa REAL,
+                        maxChargeCurrentMa REAL,
+                        avgDischargeCurrentMa REAL,
+                        maxDischargeCurrentMa REAL,
+                        avgVoltageMv REAL NOT NULL,
+                        avgTempC REAL NOT NULL,
+                        maxTempC REAL NOT NULL,
+                        timeAbove40CMs INTEGER NOT NULL,
+                        screenOnMs INTEGER NOT NULL,
+                        screenOffMs INTEGER NOT NULL,
+                        wiredChargeMs INTEGER NOT NULL,
+                        wirelessChargeMs INTEGER NOT NULL,
+                        chargesAbove95Count INTEGER NOT NULL,
+                        overchargedCount INTEGER NOT NULL,
+                        below15Count INTEGER NOT NULL,
+                        longestBetweenChargesMs INTEGER NOT NULL,
+                        estimatedDrainMah REAL NOT NULL,
+                        appUsageJson TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
             }
         }
 
@@ -67,7 +134,7 @@ abstract class BatteryDatabase : RoomDatabase() {
                     BatteryDatabase::class.java,
                     "battery_monitor.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

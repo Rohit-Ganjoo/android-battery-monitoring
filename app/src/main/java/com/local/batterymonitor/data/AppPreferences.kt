@@ -50,6 +50,26 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_MATCH_APP_ICON, false)
         set(value) = prefs.edit().putBoolean(KEY_MATCH_APP_ICON, value).apply()
 
+    var widgetAnimationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_ANIMATION, true)
+        set(value) = prefs.edit().putBoolean(KEY_WIDGET_ANIMATION, value).apply()
+
+    var sleepStartHour: Int
+        get() = prefs.getInt(KEY_SLEEP_START_HOUR, 23).coerceIn(0, 23)
+        set(value) = prefs.edit().putInt(KEY_SLEEP_START_HOUR, value.coerceIn(0, 23)).apply()
+
+    var sleepEndHour: Int
+        get() = prefs.getInt(KEY_SLEEP_END_HOUR, 7).coerceIn(0, 23)
+        set(value) = prefs.edit().putInt(KEY_SLEEP_END_HOUR, value.coerceIn(0, 23)).apply()
+
+    var morningNotificationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MORNING_NOTIF_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_MORNING_NOTIF_ENABLED, value).apply()
+
+    var lastMorningNotifDayKey: Int
+        get() = prefs.getInt(KEY_LAST_MORNING_NOTIF_DAY, -1)
+        set(value) = prefs.edit().putInt(KEY_LAST_MORNING_NOTIF_DAY, value).apply()
+
     /** Preferred refresh rate in Hz (0 = Auto / Max supported, or 30, 60, 120, 144). */
     var refreshRateHz: Int
         get() = prefs.getInt(KEY_REFRESH_RATE_HZ, 0).let { if (it in ALLOWED_REFRESH_RATES) it else 0 }
@@ -164,6 +184,11 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_RETENTION_MS = "last_retention_ms"
         private const val KEY_SELECTED_THEME = "selected_theme"
         private const val KEY_MATCH_APP_ICON = "match_app_icon_to_theme"
+        private const val KEY_WIDGET_ANIMATION = "widget_animation_enabled"
+        private const val KEY_SLEEP_START_HOUR = "sleep_start_hour"
+        private const val KEY_SLEEP_END_HOUR = "sleep_end_hour"
+        private const val KEY_MORNING_NOTIF_ENABLED = "morning_notif_enabled"
+        private const val KEY_LAST_MORNING_NOTIF_DAY = "last_morning_notif_day"
         private const val KEY_REFRESH_RATE_HZ = "refresh_rate_hz"
 
         private const val KEY_CHARGING_ACTIVE = "charging_active"

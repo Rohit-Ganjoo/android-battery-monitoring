@@ -92,6 +92,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _matchAppIconToTheme = MutableStateFlow(prefs.matchAppIconToTheme)
     val matchAppIconToTheme: StateFlow<Boolean> = _matchAppIconToTheme.asStateFlow()
 
+    private val _widgetAnimationEnabled = MutableStateFlow(prefs.widgetAnimationEnabled)
+    val widgetAnimationEnabled: StateFlow<Boolean> = _widgetAnimationEnabled.asStateFlow()
+
+    private val _sleepStartHour = MutableStateFlow(prefs.sleepStartHour)
+    val sleepStartHour: StateFlow<Int> = _sleepStartHour.asStateFlow()
+
+    private val _sleepEndHour = MutableStateFlow(prefs.sleepEndHour)
+    val sleepEndHour: StateFlow<Int> = _sleepEndHour.asStateFlow()
+
+    private val _morningNotificationEnabled = MutableStateFlow(prefs.morningNotificationEnabled)
+    val morningNotificationEnabled: StateFlow<Boolean> = _morningNotificationEnabled.asStateFlow()
+
+    fun setWidgetAnimationEnabled(enabled: Boolean) {
+        prefs.widgetAnimationEnabled = enabled
+        _widgetAnimationEnabled.value = enabled
+        com.local.batterymonitor.widget.BatteryWidgetProvider.updateAll(appContext)
+    }
+
+    fun setSleepStartHour(hour: Int) {
+        val h = hour.coerceIn(0, 23)
+        prefs.sleepStartHour = h
+        _sleepStartHour.value = h
+    }
+
+    fun setSleepEndHour(hour: Int) {
+        val h = hour.coerceIn(0, 23)
+        prefs.sleepEndHour = h
+        _sleepEndHour.value = h
+    }
+
+    fun setMorningNotificationEnabled(enabled: Boolean) {
+        prefs.morningNotificationEnabled = enabled
+        _morningNotificationEnabled.value = enabled
+    }
+
     fun setMatchAppIconToTheme(enabled: Boolean) {
         prefs.matchAppIconToTheme = enabled
         _matchAppIconToTheme.value = enabled
