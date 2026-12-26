@@ -176,6 +176,7 @@ private fun BatteryMonitorApp(
     val appCategories by appsViewModel.categories.collectAsStateWithLifecycle()
     val selectedThemeId by viewModel.selectedThemeId.collectAsStateWithLifecycle()
     val graphPalette by viewModel.graphPalette.collectAsStateWithLifecycle()
+    val matchAppIconToTheme by viewModel.matchAppIconToTheme.collectAsStateWithLifecycle()
     val refreshRateHz by viewModel.refreshRateHz.collectAsStateWithLifecycle()
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -266,6 +267,7 @@ private fun BatteryMonitorApp(
                 SettingsScreen(
                     selectedThemeId = selectedThemeId,
                     graphPalette = graphPalette,
+                    matchAppIconToTheme = matchAppIconToTheme,
                     refreshRateHz = refreshRateHz,
                     supportedRefreshRates = supportedRefreshRates,
                     screenOnIntervalSec = screenOnIntervalSec,
@@ -273,6 +275,7 @@ private fun BatteryMonitorApp(
                     rawCount = rawCount,
                     minuteCount = minuteCount,
                     onSelectTheme = viewModel::selectTheme,
+                    onToggleMatchAppIcon = viewModel::setMatchAppIconToTheme,
                     onSetGraphColor = viewModel::setGraphColor,
                     onResetGraphColors = viewModel::resetGraphColors,
                     onSelectRefreshRate = viewModel::setRefreshRateHz,

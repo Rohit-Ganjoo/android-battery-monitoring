@@ -41,14 +41,15 @@ val LocalIsNothingTheme = staticCompositionLocalOf { false }
 
 object NothingPalette {
     val Background = Color(0xFF000000)
-    val BackgroundSecondary = Color(0xFF0B0B0B)
+    val BackgroundSecondary = Color(0xFF0C0C0C)
     val Surface = Color(0xFF141414)
     val SurfaceElevated = Color(0xFF1C1C1C)
-    val Border = Color(0xFF292929)
-    val TextPrimary = Color(0xFFF2F2F2)
-    val TextSecondary = Color(0xFFA0A0A0)
-    val TextMuted = Color(0xFF707070)
-    val AccentRed = Color(0xFFFF2E3E)
+    val Border = Color(0xFF232323)
+    val BorderStrong = Color(0xFF383838)
+    val TextPrimary = Color(0xFFF4F4F4)
+    val TextSecondary = Color(0xFF828282)
+    val TextMuted = Color(0xFF6B6B6B)
+    val AccentRed = Color(0xFFD71921)
 }
 
 @OptIn(ExperimentalTextApi::class)

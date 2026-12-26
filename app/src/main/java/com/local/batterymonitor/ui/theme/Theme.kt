@@ -97,16 +97,17 @@ data class GraphPalette(
                 screenOnShade = Color(0x18FFFFFF)
             )
             AppThemeId.NOTHING -> GraphPalette(
-                wiredCharging = NothingPalette.TextPrimary,
-                wirelessCharging = NothingPalette.TextSecondary,
-                discharging = NothingPalette.AccentRed,
-                markerLine = NothingPalette.AccentRed,
+                // Preserve orange/blue/green data colors — NEVER use red accent for data
+                wiredCharging = Color(0xFF4F9CF9),
+                wirelessCharging = Color(0xFF34D399),
+                discharging = Color(0xFFF58231),
+                markerLine = NothingPalette.TextPrimary.copy(alpha = 0.85f),
                 batteryPercentAccent = NothingPalette.TextPrimary,
-                currentAccent = NothingPalette.TextPrimary,
-                voltageAccent = NothingPalette.TextSecondary,
-                powerAccent = NothingPalette.TextPrimary,
-                temperatureAccent = NothingPalette.AccentRed,
-                tempWarning = Color(0x38FF2E3E),
+                currentAccent = Color(0xFF4F9CF9),
+                voltageAccent = Color(0xFFA78BFA),
+                powerAccent = Color(0xFF34D399),
+                temperatureAccent = Color(0xFFF58231),
+                tempWarning = Color(0x38EF4444),
                 screenOnShade = Color(0x16FFFFFF)
             )
             AppThemeId.MATERIAL_YOU -> GraphPalette(
@@ -238,10 +239,11 @@ private fun applyThemeTokens(themeId: AppThemeId, dynamicPrimary: Color? = null,
             BatteryColors.TextPrimary = NothingPalette.TextPrimary
             BatteryColors.TextSecondary = NothingPalette.TextSecondary
             BatteryColors.TextMuted = NothingPalette.TextMuted
-            BatteryColors.Charging = NothingPalette.TextPrimary
-            BatteryColors.Discharging = NothingPalette.AccentRed
+            // Keep semantic data colors distinct from the #D71921 accent
+            BatteryColors.Charging = Color(0xFF34D399)
+            BatteryColors.Discharging = Color(0xFFF58231)
             BatteryColors.Accent = NothingPalette.AccentRed
-            BatteryColors.Purple = NothingPalette.TextSecondary
+            BatteryColors.Purple = Color(0xFFA78BFA)
             BatteryColors.PlotBg = NothingPalette.BackgroundSecondary
             BatteryColors.GridLine = NothingPalette.Border
             BatteryColors.IsLight = false

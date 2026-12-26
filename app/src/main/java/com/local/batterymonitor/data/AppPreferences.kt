@@ -46,6 +46,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_SELECTED_THEME, "ONE_UI") ?: "ONE_UI"
         set(value) = prefs.edit().putString(KEY_SELECTED_THEME, value).apply()
 
+    var matchAppIconToTheme: Boolean
+        get() = prefs.getBoolean(KEY_MATCH_APP_ICON, false)
+        set(value) = prefs.edit().putBoolean(KEY_MATCH_APP_ICON, value).apply()
+
     /** Preferred refresh rate in Hz (0 = Auto / Max supported, or 30, 60, 120, 144). */
     var refreshRateHz: Int
         get() = prefs.getInt(KEY_REFRESH_RATE_HZ, 0).let { if (it in ALLOWED_REFRESH_RATES) it else 0 }
@@ -159,6 +163,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CURRENT_UNIT_CONF = "current_unit_conf"
         private const val KEY_LAST_RETENTION_MS = "last_retention_ms"
         private const val KEY_SELECTED_THEME = "selected_theme"
+        private const val KEY_MATCH_APP_ICON = "match_app_icon_to_theme"
         private const val KEY_REFRESH_RATE_HZ = "refresh_rate_hz"
 
         private const val KEY_CHARGING_ACTIVE = "charging_active"

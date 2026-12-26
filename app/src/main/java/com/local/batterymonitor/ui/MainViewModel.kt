@@ -89,6 +89,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _refreshRateHz = MutableStateFlow(prefs.refreshRateHz)
     val refreshRateHz: StateFlow<Int> = _refreshRateHz.asStateFlow()
 
+    private val _matchAppIconToTheme = MutableStateFlow(prefs.matchAppIconToTheme)
+    val matchAppIconToTheme: StateFlow<Boolean> = _matchAppIconToTheme.asStateFlow()
+
+    fun setMatchAppIconToTheme(enabled: Boolean) {
+        prefs.matchAppIconToTheme = enabled
+        _matchAppIconToTheme.value = enabled
+        AppIconManager.syncLauncherIcon(appContext, enabled, _selectedThemeId.value)
+    }
+
     fun setRefreshRateHz(hz: Int) {
         val valid = hz.takeIf { it in AppPreferences.ALLOWED_REFRESH_RATES } ?: 0
         prefs.refreshRateHz = valid
@@ -114,6 +123,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.selectedThemeName = themeId.name
         _selectedThemeId.value = themeId
         _graphPalette.value = loadGraphPalette(themeId)
+        AppIconManager.syncLauncherIcon(appContext, _matchAppIconToTheme.value, themeId)
     }
 
     fun setGraphColor(key: GraphColorKey, color: Color) {

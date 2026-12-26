@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ import com.local.batterymonitor.ui.theme.toHexLabel
 fun SettingsScreen(
     selectedThemeId: AppThemeId,
     graphPalette: GraphPalette,
+    matchAppIconToTheme: Boolean,
     refreshRateHz: Int,
     supportedRefreshRates: List<Int>,
     screenOnIntervalSec: Int,
@@ -67,6 +69,7 @@ fun SettingsScreen(
     rawCount: Int,
     minuteCount: Int,
     onSelectTheme: (AppThemeId) -> Unit,
+    onToggleMatchAppIcon: (Boolean) -> Unit,
     onSetGraphColor: (GraphColorKey, Color) -> Unit,
     onResetGraphColors: () -> Unit,
     onSelectRefreshRate: (Int) -> Unit,
@@ -201,6 +204,40 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = BatteryColors.Border)
+
+                    // Match app icon to theme toggle (default Off)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Match app icon to theme",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = BatteryColors.TextPrimary
+                                )
+                                Text(
+                                    text = "Uses the minimal dot-matrix icon when Nothing Style is active.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BatteryColors.TextSecondary
+                                )
+                            }
+                            Switch(
+                                checked = matchAppIconToTheme,
+                                onCheckedChange = onToggleMatchAppIcon
+                            )
+                        }
+                        Text(
+                            text = "Note: Some launchers may delay the icon change or remove the home screen shortcut.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BatteryColors.TextMuted
+                        )
                     }
 
                     HorizontalDivider(color = BatteryColors.Border)
