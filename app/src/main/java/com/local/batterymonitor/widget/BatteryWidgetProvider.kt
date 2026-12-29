@@ -39,15 +39,6 @@ class BatteryWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH = "com.local.batterymonitor.widget.REFRESH"
 
-        private val FRAME_IDS = intArrayOf(
-            R.id.wave_frame_0,
-            R.id.wave_frame_1,
-            R.id.wave_frame_2,
-            R.id.wave_frame_3,
-            R.id.wave_frame_4,
-            R.id.wave_frame_5
-        )
-
         fun updateAll(
             context: Context,
             etaOverride: String? = null
@@ -57,8 +48,6 @@ class BatteryWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(appCtx, BatteryWidgetProvider::class.java))
             if (ids.isEmpty()) return
 
-            val prefs = AppPreferences(appCtx)
-            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
             val bm = appCtx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val bIntent = appCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
@@ -93,9 +82,6 @@ class BatteryWidgetProvider : AppWidgetProvider() {
                 "Tap to open"
             }
 
-            // Pause animation when screen is off, power saver is active, or user disabled it.
-            val animate = prefs.widgetAnimationEnabled && pm.isInteractive && !pm.isPowerSaveMode
-
             val views = RemoteViews(appCtx.packageName, R.layout.widget_battery)
             views.setTextViewText(R.id.widget_percent, "$percent%")
             views.setTextViewText(R.id.widget_state, stateLabel)
@@ -113,21 +99,10 @@ class BatteryWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-            if (animate) {
-                views.setViewVisibility(R.id.widget_wave_flipper, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_wave_static, View.GONE)
-                for (i in 0 until WidgetWaveRenderer.FRAME_COUNT) {
-                    val bmp = WidgetWaveRenderer.renderFrame(percent, waveColor, i)
-                    views.setImageViewBitmap(FRAME_IDS[i], bmp)
-                }
-            } else {
-                views.setViewVisibility(R.id.widget_wave_flipper, View.GONE)
-                views.setViewVisibility(R.id.widget_wave_static, View.VISIBLE)
-                views.setImageViewBitmap(
-                    R.id.widget_wave_static,
-                    WidgetWaveRenderer.renderFrame(percent, waveColor, 0)
-                )
-            }
+            views.setImageViewBitmap(
+                R.id.widget_wave_static,
+                WidgetWaveRenderer.renderFrame(percent, waveColor, 0)
+            )
 
             manager.updateAppWidget(ids, views)
         }

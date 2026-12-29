@@ -43,8 +43,8 @@ class AppPreferences(context: Context) {
 
     // Theme & per-theme graph color overrides
     var selectedThemeName: String
-        get() = prefs.getString(KEY_SELECTED_THEME, "ONE_UI") ?: "ONE_UI"
-        set(value) = prefs.edit().putString(KEY_SELECTED_THEME, value).apply()
+        get() = "NOTHING"
+        set(value) = prefs.edit().putString(KEY_SELECTED_THEME, "NOTHING").apply()
 
     var matchAppIconToTheme: Boolean
         get() = prefs.getBoolean(KEY_MATCH_APP_ICON, false)
@@ -124,6 +124,51 @@ class AppPreferences(context: Context) {
         get() = prefs.getFloat(KEY_CURR_CHARGE_MAX_TEMP, 0f)
         set(value) = prefs.edit().putFloat(KEY_CURR_CHARGE_MAX_TEMP, value).apply()
 
+    var currentChargeMaxPercent: Int
+        get() = prefs.getInt(KEY_CURR_CHARGE_MAX_PCT, -1)
+        set(value) = prefs.edit().putInt(KEY_CURR_CHARGE_MAX_PCT, value).apply()
+
+    // App-tracked charging counts (independent of hardware EXTRA_CYCLE_COUNT)
+    var totalChargeCycles: Int
+        get() = prefs.getInt(KEY_TOTAL_CHARGE_CYCLES, 0).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_CHARGE_CYCLES, value.coerceAtLeast(0)).apply()
+
+    var fullChargeCount: Int
+        get() = prefs.getInt(KEY_FULL_CHARGE_COUNT, 0).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_FULL_CHARGE_COUNT, value.coerceAtLeast(0)).apply()
+
+    // Optional outdoor weather cache (Open-Meteo, user opt-in only; no GPS coordinates stored)
+    var weatherEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WEATHER_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_WEATHER_ENABLED, value).apply()
+
+    var weatherTempC: Float?
+        get() = if (prefs.contains(KEY_WEATHER_TEMP_C)) prefs.getFloat(KEY_WEATHER_TEMP_C, 0f) else null
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_WEATHER_TEMP_C).apply()
+            else prefs.edit().putFloat(KEY_WEATHER_TEMP_C, value).apply()
+        }
+
+    var weatherCode: Int
+        get() = prefs.getInt(KEY_WEATHER_CODE, -1)
+        set(value) = prefs.edit().putInt(KEY_WEATHER_CODE, value).apply()
+
+    var weatherUpdatedMs: Long
+        get() = prefs.getLong(KEY_WEATHER_UPDATED_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_WEATHER_UPDATED_MS, value).apply()
+
+    fun clearSavedWeather() {
+        prefs.edit()
+            .remove(KEY_WEATHER_TEMP_C)
+            .remove(KEY_WEATHER_CODE)
+            .remove(KEY_WEATHER_UPDATED_MS)
+            .apply()
+    }
+
+    var cycleCountsSeeded: Boolean
+        get() = prefs.getBoolean(KEY_CYCLE_COUNTS_SEEDED, false)
+        set(value) = prefs.edit().putBoolean(KEY_CYCLE_COUNTS_SEEDED, value).apply()
+
     var lastChargeStartMs: Long
         get() = prefs.getLong(KEY_LAST_CHARGE_START_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_CHARGE_START_MS, value).apply()
@@ -169,9 +214,37 @@ class AppPreferences(context: Context) {
         get() = prefs.getLong(KEY_MEASURED_FCC_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_MEASURED_FCC_MS, value).apply()
 
+    // Local battery alerts
+    var alertChargeTargetEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALERT_CHARGE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ALERT_CHARGE_ENABLED, value).apply()
+
+    var alertChargeTargetPercent: Int
+        get() = prefs.getInt(KEY_ALERT_CHARGE_PCT, 80).coerceIn(50, 100)
+        set(value) = prefs.edit().putInt(KEY_ALERT_CHARGE_PCT, value.coerceIn(50, 100)).apply()
+
+    var alertHighTempEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALERT_TEMP_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ALERT_TEMP_ENABLED, value).apply()
+
+    var alertHighTempC: Float
+        get() = prefs.getFloat(KEY_ALERT_TEMP_C, 40f).coerceIn(30f, 55f)
+        set(value) = prefs.edit().putFloat(KEY_ALERT_TEMP_C, value.coerceIn(30f, 55f)).apply()
+
+    var alertLowBatteryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ALERT_LOW_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ALERT_LOW_ENABLED, value).apply()
+
+    var alertLowBatteryPercent: Int
+        get() = prefs.getInt(KEY_ALERT_LOW_PCT, 20).coerceIn(5, 50)
+        set(value) = prefs.edit().putInt(KEY_ALERT_LOW_PCT, value.coerceIn(5, 50)).apply()
+
     companion object {
         val ALLOWED_INTERVALS = listOf(1, 10, 30, 60)
         val ALLOWED_REFRESH_RATES = listOf(0, 30, 60, 120, 144)
+        val ALLOWED_CHARGE_TARGETS = listOf(75, 80, 85, 90, 95)
+        val ALLOWED_HIGH_TEMPS = listOf(38f, 40f, 42f, 45f)
+        val ALLOWED_LOW_BATTERY = listOf(10, 15, 20, 25)
 
         private const val PREFS_NAME = "battery_monitor_prefs"
         private const val KEY_MONITORING_ENABLED = "monitoring_enabled"
@@ -190,6 +263,12 @@ class AppPreferences(context: Context) {
         private const val KEY_MORNING_NOTIF_ENABLED = "morning_notif_enabled"
         private const val KEY_LAST_MORNING_NOTIF_DAY = "last_morning_notif_day"
         private const val KEY_REFRESH_RATE_HZ = "refresh_rate_hz"
+        private const val KEY_ALERT_CHARGE_ENABLED = "alert_charge_enabled"
+        private const val KEY_ALERT_CHARGE_PCT = "alert_charge_pct"
+        private const val KEY_ALERT_TEMP_ENABLED = "alert_temp_enabled"
+        private const val KEY_ALERT_TEMP_C = "alert_temp_c"
+        private const val KEY_ALERT_LOW_ENABLED = "alert_low_enabled"
+        private const val KEY_ALERT_LOW_PCT = "alert_low_pct"
 
         private const val KEY_CHARGING_ACTIVE = "charging_active"
         private const val KEY_CURR_CHARGE_START_MS = "curr_charge_start_ms"
@@ -199,6 +278,14 @@ class AppPreferences(context: Context) {
         private const val KEY_CURR_CHARGE_PWR_CNT = "curr_charge_pwr_cnt"
         private const val KEY_CURR_CHARGE_PEAK_W = "curr_charge_peak_w"
         private const val KEY_CURR_CHARGE_MAX_TEMP = "curr_charge_max_temp"
+        private const val KEY_CURR_CHARGE_MAX_PCT = "curr_charge_max_pct"
+        private const val KEY_TOTAL_CHARGE_CYCLES = "total_charge_cycles"
+        private const val KEY_FULL_CHARGE_COUNT = "full_charge_count"
+        private const val KEY_CYCLE_COUNTS_SEEDED = "cycle_counts_seeded"
+        private const val KEY_WEATHER_ENABLED = "weather_enabled"
+        private const val KEY_WEATHER_TEMP_C = "weather_temp_c"
+        private const val KEY_WEATHER_CODE = "weather_code"
+        private const val KEY_WEATHER_UPDATED_MS = "weather_updated_ms"
 
         private const val KEY_LAST_CHARGE_START_MS = "last_charge_start_ms"
         private const val KEY_LAST_CHARGE_END_MS = "last_charge_end_ms"

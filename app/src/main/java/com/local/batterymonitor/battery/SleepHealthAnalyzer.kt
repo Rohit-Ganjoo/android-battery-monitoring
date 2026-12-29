@@ -36,24 +36,8 @@ data class LastNightReport(
 
 object SleepHealthAnalyzer {
     fun lastNightBounds(sleepStartHour: Int, sleepEndHour: Int, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long> {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val endCal = (cal.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, sleepEndHour)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        // If current time is still before today's sleep end hour, show the previous night
-        if (endCal.timeInMillis > nowMs) {
-            endCal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        val startCal = (endCal.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, sleepStartHour)
-            if (sleepStartHour >= sleepEndHour) {
-                add(Calendar.DAY_OF_YEAR, -1)
-            }
-        }
-        return startCal.timeInMillis to endCal.timeInMillis
+        // Continuous 24-hour window (recording is always 24/7 with no sleep pause)
+        return (nowMs - 24L * 60L * 60L * 1000L) to nowMs
     }
 
     suspend fun analyzeLastNight(context: Context): LastNightReport {

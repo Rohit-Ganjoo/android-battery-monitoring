@@ -83,7 +83,12 @@ import com.local.batterymonitor.ui.AppsSortColumn
 import com.local.batterymonitor.ui.AppsUiState
 import com.local.batterymonitor.ui.rememberFillProgress
 import com.local.batterymonitor.ui.theme.BatteryColors
+import androidx.compose.material3.Checkbox
+import com.local.batterymonitor.data.BuiltInCategories
 import com.local.batterymonitor.usage.AppUsageRow
+import com.local.batterymonitor.usage.BackgroundNetworkClue
+import com.local.batterymonitor.usage.BackgroundNetworkScanner
+import com.local.batterymonitor.usage.SystemGroupBreakdown
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -124,6 +129,7 @@ fun AppsScreen(
     onBackToAll: () -> Unit,
     onToggleSort: (AppsSortColumn) -> Unit,
     onAssignAppCategory: (String, String) -> Unit,
+    onAssignMultipleCategories: (List<String>, String) -> Unit = { _, _ -> },
     onAddCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit
@@ -134,6 +140,7 @@ fun AppsScreen(
 
     val context = LocalContext.current
     var showManageCategories by remember { mutableStateOf(false) }
+    var showUncategorisedBatch by remember { mutableStateOf(false) }
     var selectedAppDetails by remember { mutableStateOf<AppUsageRow?>(null) }
     var appToReassign by remember { mutableStateOf<AppUsageRow?>(null) }
     var dateMenuExpanded by remember { mutableStateOf(false) }
@@ -146,6 +153,18 @@ fun AppsScreen(
             onRename = onRenameCategory,
             onDelete = onDeleteCategory,
             onDismiss = { showManageCategories = false }
+        )
+    }
+
+    if (showUncategorisedBatch && uiState.report != null && uiState.report.uncategorisedApps.isNotEmpty()) {
+        UncategorisedBatchDialog(
+            apps = uiState.report.uncategorisedApps,
+            categories = categories,
+            onAssign = { pkgs, catId ->
+                onAssignMultipleCategories(pkgs, catId)
+                showUncategorisedBatch = false
+            },
+            onDismiss = { showUncategorisedBatch = false }
         )
     }
 
@@ -647,6 +666,58 @@ fun AppsScreen(
                 }
             }
 
+            // Uncategorised apps batch assignment banner
+            if (report.uncategorisedApps.isNotEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showUncategorisedBatch = true },
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+                        border = BorderStroke(1.dp, BatteryColors.Warning.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Uncategorised apps (${report.uncategorisedApps.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BatteryColors.TextPrimary
+                                )
+                                Text(
+                                    text = "Tap to assign several apps to categories at once",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BatteryColors.TextSecondary
+                                )
+                            }
+                            Text("Assign ›", style = MaterialTheme.typography.labelMedium, color = BatteryColors.Warning)
+                        }
+                    }
+                }
+            }
+
+            // Expandable System breakdown (8 sub-groups -> individual apps)
+            if (!uiState.showSystemApps && report.systemGroups.isNotEmpty()) {
+                item {
+                    ExpandableSystemBreakdownCard(
+                        groups = report.systemGroups,
+                        onAppClick = { selectedAppDetails = it }
+                    )
+                }
+            }
+
+            // Possible background activity (NetworkStatsManager clue only)
+            if (report.backgroundClues.isNotEmpty()) {
+                item {
+                    PossibleBackgroundActivityCard(clues = report.backgroundClues)
+                }
+            }
+
             // Sortable Table below the charts
             item {
                 if (isLevel2 && selectedCategory != null) {
@@ -953,6 +1024,282 @@ private fun AppIconSmall(drawable: Drawable?, isSystem: Boolean = false) {
 }
 
 @Composable
+private fun ExpandableSystemBreakdownCard(
+    groups: List<SystemGroupBreakdown>,
+    onAppClick: (AppUsageRow) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var expandedGroupId by remember { mutableStateOf<String?>(null) }
+    val totalDrain = groups.sumOf { it.estimatedDrainMah.toDouble() }.toFloat()
+    val totalTime = groups.sumOf { it.screenTimeMs }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "System breakdown",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BatteryColors.TextPrimary
+                    )
+                    Text(
+                        text = "Foreground only · ${formatAppDuration(totalTime)} · ${String.format(Locale.US, "%.0f mAh", totalDrain)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BatteryColors.TextMuted
+                    )
+                }
+                Text(
+                    text = if (expanded) "Hide ▲" else "Expand ▼",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BatteryColors.Accent
+                )
+            }
+
+            if (expanded) {
+                HorizontalDivider(color = BatteryColors.Border)
+                groups.forEach { grp ->
+                    val isGrpOpen = expandedGroupId == grp.group.id
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(BatteryColors.SurfaceElevated)
+                                .clickable { expandedGroupId = if (isGrpOpen) null else grp.group.id }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${grp.group.label} (${grp.apps.size})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BatteryColors.TextPrimary
+                                )
+                                Text(
+                                    text = formatAppDuration(grp.screenTimeMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BatteryColors.TextMuted
+                                )
+                            }
+                            Text(
+                                text = String.format(Locale.US, "%.0f mAh %s", grp.estimatedDrainMah, if (isGrpOpen) "▲" else "▼"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BatteryColors.TextSecondary
+                            )
+                        }
+                        if (isGrpOpen) {
+                            grp.apps.forEach { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onAppClick(app) }
+                                        .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        AppIconSmall(app.icon, isSystem = true)
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = BatteryColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "${formatAppDuration(app.screenTimeMs)} · ${String.format(Locale.US, "%.0f mAh", app.estimatedDrainMah)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BatteryColors.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PossibleBackgroundActivityCard(clues: List<BackgroundNetworkClue>) {
+    var expanded by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Possible background activity",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BatteryColors.TextPrimary
+                    )
+                    Text(
+                        text = "Clue only — data usage is not proof of battery drain.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BatteryColors.TextMuted
+                    )
+                }
+                Text(
+                    text = if (expanded) "Hide ▲" else "Show ▼",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BatteryColors.Accent
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = BatteryColors.Border)
+                clues.forEach { clue ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = clue.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BatteryColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Text(
+                            text = BackgroundNetworkScanner.formatBytes(clue.totalBytes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BatteryColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UncategorisedBatchDialog(
+    apps: List<AppUsageRow>,
+    categories: List<AppCategoryEntity>,
+    onAssign: (List<String>, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedPkgs by remember { mutableStateOf(apps.map { it.packageName }.toSet()) }
+    var targetCategoryId by remember {
+        mutableStateOf(categories.firstOrNull { it.id != BuiltInCategories.UNCATEGORISED }?.id ?: BuiltInCategories.OTHER)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BatteryColors.SurfaceElevated,
+        title = { Text("Uncategorised apps (${apps.size})", color = BatteryColors.TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Select apps and move them all to one category:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BatteryColors.TextSecondary
+                )
+                Column(
+                    modifier = Modifier.height(170.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    LazyColumn {
+                        items(apps.size) { idx ->
+                            val app = apps[idx]
+                            val checked = app.packageName in selectedPkgs
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = {
+                                        selectedPkgs = if (it) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                                    }
+                                )
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BatteryColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = BatteryColors.Border)
+                Text("Move selected to:", style = MaterialTheme.typography.labelSmall, color = BatteryColors.TextMuted)
+                LazyColumn(modifier = Modifier.height(120.dp)) {
+                    val assignable = categories.filter { it.id != BuiltInCategories.UNCATEGORISED }
+                    items(assignable.size) { idx ->
+                        val cat = assignable[idx]
+                        val sel = cat.id == targetCategoryId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { targetCategoryId = cat.id }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = cat.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                color = if (sel) BatteryColors.Accent else BatteryColors.TextPrimary
+                            )
+                            if (sel) Text("✓", color = BatteryColors.Accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selectedPkgs.isNotEmpty(),
+                onClick = { onAssign(selectedPkgs.toList(), targetCategoryId) }
+            ) {
+                Text("Move (${selectedPkgs.size})", color = BatteryColors.Accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = BatteryColors.TextSecondary) }
+        }
+    )
+}
+
+@Composable
 private fun AppDetailDialog(
     app: AppUsageRow,
     categoryName: String,
@@ -977,7 +1324,7 @@ private fun AppDetailDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = categoryName,
+                        text = if (app.categoryReason.isNotEmpty()) "$categoryName · ${app.categoryReason}" else categoryName,
                         style = MaterialTheme.typography.labelSmall,
                         color = BatteryColors.Accent
                     )

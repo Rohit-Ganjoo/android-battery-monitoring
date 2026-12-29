@@ -11,10 +11,18 @@ import kotlin.math.abs
 
 const val SYSTEM_ROLLUP_KEY = "__system__"
 
+data class SystemGroupBreakdown(
+    val group: SystemGroup,
+    val screenTimeMs: Long,
+    val estimatedDrainMah: Float,
+    val apps: List<AppUsageRow>
+)
+
 data class AppUsageRow(
     val packageName: String,
     val label: String,
     val categoryId: String,
+    val categoryReason: String = "",
     val isSystemApp: Boolean,
     val isSystemRollup: Boolean,
     val icon: Drawable?,
@@ -44,7 +52,10 @@ data class AppsWindowReport(
     val screenOffDrainMah: Float,
     val screenOffTimeMs: Long,
     val categories: List<CategoryUsageRow>,
-    val allAppRows: List<AppUsageRow>
+    val allAppRows: List<AppUsageRow>,
+    val systemGroups: List<SystemGroupBreakdown> = emptyList(),
+    val uncategorisedApps: List<AppUsageRow> = emptyList(),
+    val backgroundClues: List<BackgroundNetworkClue> = emptyList()
 )
 
 class AppsAnalyticsRepository(context: Context) {
@@ -57,6 +68,10 @@ class AppsAnalyticsRepository(context: Context) {
 
     suspend fun ensureBuiltInCategoriesSeeded() {
         categoryDao.insertAllIgnore(BuiltInCategories.ALL)
+    }
+
+    fun clearClassifierCache() {
+        classifier.clearCache()
     }
 
     suspend fun computeWindowReport(
@@ -85,12 +100,12 @@ class AppsAnalyticsRepository(context: Context) {
             )
         }
 
-        val onMaxGapMs = (prefs.screenOnIntervalSec.coerceIn(1, 60) * 1000L * 2.5f).toLong().coerceAtLeast(10_000L)
-        // Allow deep Doze sleep gaps (up to 24h) for screen-off TIME tracking,
-        // but NEVER integrate instantaneous currentMa across gaps > 150s (use real % drop instead).
+        val onMaxGapMs = (prefs.screenOnIntervalSec.coerceIn(1, 60) * 1000L * 2.5f).toLong().coerceAtLeast(60_000L)
+        // Allow deep Doze sleep gaps (up to 24h) for screen-off TIME tracking.
+        // For screen-off drain, ALWAYS use real % drop * effective capacity so post-screen-off
+        // CURRENT_NOW spikes never inflate standby drain.
         val offMaxTimeGapMs = 24L * 60L * 60L * 1000L
-        val offMaxCurrentIntegrationGapMs = 150_000L
-        val fallbackFccMah = prefs.measuredFullCapacityMah.takeIf { it > 500f } ?: 5000f
+        val effectiveCapacityMah = resolveEffectiveCapacityMah()
 
         var recordedMs = 0L
         var screenOffMs = 0L
@@ -117,17 +132,12 @@ class AppsAnalyticsRepository(context: Context) {
             // Exclude charging periods from drain attribution
             if (prev.isCharging || curr.isCharging) continue
 
-            val allowCurrentIntegration = if (prev.isScreenOn) {
-                dt <= onMaxGapMs
+            val drainMah = if (prev.isScreenOn) {
+                estimateIntervalDrainMah(prev, curr, dt, effectiveCapacityMah)
             } else {
-                dt <= offMaxCurrentIntegrationGapMs
-            }
-            val drainMah = if (allowCurrentIntegration) {
-                estimateIntervalDrainMah(prev, curr, dt, fallbackFccMah)
-            } else {
-                // Deep-sleep interval: use real % drop only, never multiply stale currentMa over Doze sleep!
+                // Screen-off interval: use real % drop only, never integrate post-screen-off currentMa spikes
                 val dropPct = (prev.batteryPercent - curr.batteryPercent).coerceAtLeast(0)
-                (dropPct / 100f) * fallbackFccMah
+                (dropPct / 100f) * effectiveCapacityMah
             }
             if (prev.isScreenOn) {
                 val pkg = prev.foregroundApp ?: continue
@@ -147,43 +157,68 @@ class AppsAnalyticsRepository(context: Context) {
             }
         }
 
+        val usageTotals = querySystemForegroundTimeByPkg(windowStartMs, windowEndMs)
+        // Ensure apps present in UsageStatsManager appear even if sampled foregroundApp was null
+        for ((pkg, usageMs) in usageTotals) {
+            if (usageMs > 0L) {
+                val acc = appAccum.getOrPut(pkg) { Accumulator() }
+                if (usageMs > acc.timeMs) acc.timeMs = usageMs
+            }
+        }
+
         val spanMs = (windowEndMs - windowStartMs).coerceAtLeast(1L)
         val coveragePct = ((recordedMs.toFloat() / spanMs.toFloat()) * 100f).coerceIn(0f, 100f)
 
         val resolvedRows = mutableListOf<AppUsageRow>()
+        val sysAppsByGroup = mutableMapOf<SystemGroup, MutableList<AppUsageRow>>()
         var sysRollupTime = 0L
         var sysRollupDrain = 0f
 
         for ((pkg, acc) in appAccum) {
             val info = classifier.resolve(pkg)
-            val chosenCatId = overrides[pkg]?.takeIf { it in categoryMap } ?: info.autoCategoryId
+            val overrideCat = overrides[pkg]?.takeIf { it in categoryMap }
+            val chosenCatId = overrideCat ?: info.autoCategoryId
+            val reason = if (overrideCat != null) "Manual choice" else info.categoryReason
             val drainPerHr = if (acc.timeMs >= 60_000L) {
                 acc.drainMah / (acc.timeMs / 3_600_000f)
             } else {
                 0f
             }
 
+            val row = AppUsageRow(
+                packageName = pkg,
+                label = info.label,
+                categoryId = chosenCatId,
+                categoryReason = reason,
+                isSystemApp = info.isSystemApp,
+                isSystemRollup = false,
+                icon = info.icon,
+                screenTimeMs = acc.timeMs,
+                estimatedDrainMah = acc.drainMah,
+                sharePercent = 0f,
+                drainPerHourMah = drainPerHr,
+                usageSpans = acc.spans.toList()
+            )
+
             if (!showSystemApps && info.isSystemApp) {
                 sysRollupTime += acc.timeMs
                 sysRollupDrain += acc.drainMah
+                val grp = info.systemGroup ?: SystemGroup.OTHER_SYSTEM
+                sysAppsByGroup.getOrPut(grp) { mutableListOf() }.add(row)
             } else {
-                resolvedRows.add(
-                    AppUsageRow(
-                        packageName = pkg,
-                        label = info.label,
-                        categoryId = chosenCatId,
-                        isSystemApp = info.isSystemApp,
-                        isSystemRollup = false,
-                        icon = info.icon,
-                        screenTimeMs = acc.timeMs,
-                        estimatedDrainMah = acc.drainMah,
-                        sharePercent = 0f,
-                        drainPerHourMah = drainPerHr,
-                        usageSpans = acc.spans.toList()
-                    )
-                )
+                resolvedRows.add(row)
             }
         }
+
+        val systemGroupBreakdowns = SystemGroup.entries.mapNotNull { grp ->
+            val apps = sysAppsByGroup[grp]?.sortedByDescending { it.estimatedDrainMah }
+            if (apps.isNullOrEmpty()) null else SystemGroupBreakdown(
+                group = grp,
+                screenTimeMs = apps.sumOf { it.screenTimeMs },
+                estimatedDrainMah = apps.sumOf { it.estimatedDrainMah.toDouble() }.toFloat(),
+                apps = apps
+            )
+        }.sortedByDescending { it.estimatedDrainMah }
 
         if (!showSystemApps && (sysRollupTime > 0L || sysRollupDrain > 0f)) {
             resolvedRows.add(
@@ -191,6 +226,7 @@ class AppsAnalyticsRepository(context: Context) {
                     packageName = SYSTEM_ROLLUP_KEY,
                     label = "System",
                     categoryId = BuiltInCategories.OTHER,
+                    categoryReason = "Grouped system components",
                     isSystemApp = true,
                     isSystemRollup = true,
                     icon = null,
@@ -231,6 +267,12 @@ class AppsAnalyticsRepository(context: Context) {
             }
             .sortedByDescending { it.estimatedDrainMah }
 
+        val uncategorised = finalAppRows
+            .filter { !it.isSystemRollup && it.categoryId == BuiltInCategories.UNCATEGORISED }
+            .sortedByDescending { it.screenTimeMs }
+
+        val bgClues = BackgroundNetworkScanner.scan(appContext, windowStartMs, windowEndMs)
+
         return AppsWindowReport(
             windowStartMs = windowStartMs,
             windowEndMs = windowEndMs,
@@ -241,7 +283,10 @@ class AppsAnalyticsRepository(context: Context) {
             screenOffDrainMah = screenOffDrainMah,
             screenOffTimeMs = screenOffMs,
             categories = catRows,
-            allAppRows = finalAppRows
+            allAppRows = finalAppRows,
+            systemGroups = systemGroupBreakdowns,
+            uncategorisedApps = uncategorised,
+            backgroundClues = bgClues
         )
     }
 
@@ -263,6 +308,40 @@ class AppsAnalyticsRepository(context: Context) {
             .filter { !it.isSystemRollup }
             .sortedByDescending { it.estimatedDrainMah }
             .take(3)
+    }
+
+    private fun resolveEffectiveCapacityMah(): Float {
+        if (prefs.measuredFullCapacityGainPercent >= 40 && prefs.measuredFullCapacityMah > 500f) {
+            return prefs.measuredFullCapacityMah
+        }
+        return runCatching {
+            val powerProfileClass = Class.forName("com.android.internal.os.PowerProfile")
+            val ctor = powerProfileClass.getConstructor(Context::class.java)
+            val profile = ctor.newInstance(appContext)
+            val cap = powerProfileClass.getMethod("getBatteryCapacity").invoke(profile) as? Double
+            if (cap != null && cap > 500.0) cap.toFloat() else 5000f
+        }.getOrDefault(5000f)
+    }
+
+    private fun querySystemForegroundTimeByPkg(windowStartMs: Long, windowEndMs: Long): Map<String, Long> {
+        if (!com.local.batterymonitor.ui.PermissionsHelper.hasUsageAccess(appContext)) return emptyMap()
+        return runCatching {
+            val usm = appContext.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val stats = usm.queryUsageStats(
+                android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+                windowStartMs,
+                windowEndMs
+            ) ?: return@runCatching emptyMap()
+            val maxWindow = (windowEndMs - windowStartMs).coerceAtLeast(1L)
+            val out = mutableMapOf<String, Long>()
+            for (s in stats) {
+                val t = s.totalTimeInForeground.coerceIn(0L, maxWindow)
+                if (t > 0L) {
+                    out[s.packageName] = maxOf(out[s.packageName] ?: 0L, t)
+                }
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     private fun estimateIntervalDrainMah(

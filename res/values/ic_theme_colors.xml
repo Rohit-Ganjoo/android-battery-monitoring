@@ -1,0 +1,7 @@
+<resources>
+    <color name="ic_bg_amoled">#000000</color>
+    <color name="ic_bg_oneui">#3E7BFA</color>
+    <color name="ic_bg_nothing">#000000</color>
+    <color name="ic_bg_materialyou">#EADDFF</color>
+    <color name="ic_bg_light">#FFFFFF</color>
+</resources>

@@ -37,13 +37,13 @@ import com.local.batterymonitor.R
  * True ONLY when the existing [AppThemeId.NOTHING] theme is actively selected.
  * All Nothing OS typography, dot-matrix accents, and geometric icons are gated on this flag.
  */
-val LocalIsNothingTheme = staticCompositionLocalOf { false }
+val LocalIsNothingTheme = staticCompositionLocalOf { true }
 
 object NothingPalette {
     val Background = Color(0xFF000000)
-    val BackgroundSecondary = Color(0xFF0C0C0C)
-    val Surface = Color(0xFF141414)
-    val SurfaceElevated = Color(0xFF1C1C1C)
+    val BackgroundSecondary = Color(0xFF000000)
+    val Surface = Color(0xFF000000)
+    val SurfaceElevated = Color(0xFF0A0A0A)
     val Border = Color(0xFF232323)
     val BorderStrong = Color(0xFF383838)
     val TextPrimary = Color(0xFFF4F4F4)
@@ -237,67 +237,163 @@ fun NothingStatusDot(
 }
 
 /**
- * Geometric monochromatic line icons (1.8dp stroke) for Nothing OS bottom navigation.
+ * Custom rounded-square tinted nav icons matching the 4 stages:
+ * 0: Overview (green horizontal battery with 3 bars)
+ * 1: Graph (blue framed line chart)
+ * 2: Apps (amber pie chart with wedge)
+ * 3: Insights (purple brain-circuit icon)
  */
 @Composable
 fun NothingNavIcon(
     tabIndex: Int,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selected: Boolean = true
 ) {
-    Canvas(modifier = modifier.size(20.dp)) {
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val iconColor = when (tabIndex) {
+        0 -> Color(0xFF3DD68C) // Green
+        1 -> Color(0xFF60B0FF) // Blue
+        2 -> Color(0xFFFFB547) // Amber
+        else -> Color(0xFFC084FC) // Purple
+    }
+    val badgeBg = if (selected) iconColor.copy(alpha = 0.18f) else iconColor.copy(alpha = 0.08f)
+    val strokeColor = if (selected) iconColor else iconColor.copy(alpha = 0.65f)
+
+    Canvas(modifier = modifier.size(34.dp)) {
         val w = size.width
         val h = size.height
+
+        // Soft rounded-square tinted container
+        drawRoundRect(
+            color = badgeBg,
+            topLeft = Offset.Zero,
+            size = Size(w, h),
+            cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+        )
+
+        val sw = 1.9.dp.toPx()
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
         when (tabIndex) {
             0 -> {
-                // Geometric battery cell icon
+                // Horizontal battery with 3 vertical bars + right terminal nub
                 drawRoundRect(
-                    color = color,
-                    topLeft = Offset(w * 0.22f, h * 0.16f),
-                    size = Size(w * 0.56f, h * 0.72f),
-                    cornerRadius = CornerRadius(2.5.dp.toPx()),
+                    color = strokeColor,
+                    topLeft = Offset(w * 0.18f, h * 0.30f),
+                    size = Size(w * 0.56f, h * 0.40f),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
                     style = stroke
                 )
+                // Right nub
                 drawLine(
-                    color = color,
-                    start = Offset(w * 0.38f, h * 0.10f),
-                    end = Offset(w * 0.62f, h * 0.10f),
-                    strokeWidth = 1.8.dp.toPx(),
+                    color = strokeColor,
+                    start = Offset(w * 0.81f, h * 0.42f),
+                    end = Offset(w * 0.81f, h * 0.58f),
+                    strokeWidth = sw * 1.1f,
                     cap = StrokeCap.Round
                 )
-                drawLine(
-                    color = color,
-                    start = Offset(w * 0.38f, h * 0.64f),
-                    end = Offset(w * 0.62f, h * 0.64f),
-                    strokeWidth = 1.8.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
+                // 3 charge bars
+                val barX = listOf(0.30f, 0.46f, 0.62f)
+                barX.forEach { x ->
+                    drawLine(
+                        color = strokeColor,
+                        start = Offset(w * x, h * 0.41f),
+                        end = Offset(w * x, h * 0.59f),
+                        strokeWidth = sw,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             1 -> {
-                // Crisp stepped waveform icon
-                val path = Path().apply {
-                    moveTo(w * 0.10f, h * 0.65f)
-                    lineTo(w * 0.32f, h * 0.65f)
-                    lineTo(w * 0.45f, h * 0.25f)
-                    lineTo(w * 0.62f, h * 0.78f)
-                    lineTo(w * 0.74f, h * 0.45f)
-                    lineTo(w * 0.90f, h * 0.45f)
+                // Rounded square frame with zig-zag chart line
+                drawRoundRect(
+                    color = strokeColor,
+                    topLeft = Offset(w * 0.22f, h * 0.22f),
+                    size = Size(w * 0.56f, h * 0.56f),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    style = stroke
+                )
+                val chartPath = Path().apply {
+                    moveTo(w * 0.27f, h * 0.58f)
+                    lineTo(w * 0.40f, h * 0.44f)
+                    lineTo(w * 0.51f, h * 0.55f)
+                    lineTo(w * 0.63f, h * 0.39f)
+                    lineTo(w * 0.74f, h * 0.49f)
                 }
-                drawPath(path = path, color = color, style = stroke)
+                drawPath(path = chartPath, color = strokeColor, style = stroke)
+            }
+            2 -> {
+                // Pie chart circle with outlined top-right wedge
+                val r = w * 0.27f
+                val center = Offset(w * 0.50f, h * 0.52f)
+                drawArc(
+                    color = strokeColor,
+                    startAngle = 0f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - r, center.y - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = stroke
+                )
+                // Wedge shifted slightly up-right
+                val wr = w * 0.27f
+                val wCenter = Offset(w * 0.52f, h * 0.49f)
+                drawArc(
+                    color = strokeColor,
+                    startAngle = -90f,
+                    sweepAngle = 90f,
+                    useCenter = true,
+                    topLeft = Offset(wCenter.x - wr, wCenter.y - wr),
+                    size = Size(wr * 2f, wr * 2f),
+                    style = stroke
+                )
             }
             else -> {
-                // 2x2 dotted geometric grid
-                val r = 2.6.dp.toPx()
-                val pts = listOf(
-                    Offset(w * 0.30f, h * 0.30f),
-                    Offset(w * 0.70f, h * 0.30f),
-                    Offset(w * 0.30f, h * 0.70f),
-                    Offset(w * 0.70f, h * 0.70f)
+                // Half-brain (left) + 3 circuit traces with circular nodes (right)
+                val spineX = w * 0.48f
+                drawLine(
+                    color = strokeColor,
+                    start = Offset(spineX, h * 0.24f),
+                    end = Offset(spineX, h * 0.76f),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Round
                 )
-                pts.forEach { pt ->
-                    drawCircle(color = color, radius = r, center = pt, style = stroke)
+                // Brain lobe curves on the left
+                val brainPath = Path().apply {
+                    moveTo(spineX, h * 0.24f)
+                    cubicTo(w * 0.32f, h * 0.22f, w * 0.27f, h * 0.34f, w * 0.31f, h * 0.41f)
+                    cubicTo(w * 0.22f, h * 0.44f, w * 0.22f, h * 0.57f, w * 0.31f, h * 0.60f)
+                    cubicTo(w * 0.27f, h * 0.68f, w * 0.34f, h * 0.78f, spineX, h * 0.76f)
                 }
+                drawPath(path = brainPath, color = strokeColor, style = stroke)
+
+                // Top circuit trace + node
+                val topTrace = Path().apply {
+                    moveTo(spineX, h * 0.37f)
+                    lineTo(w * 0.63f, h * 0.37f)
+                    lineTo(w * 0.68f, h * 0.30f)
+                }
+                drawPath(path = topTrace, color = strokeColor, style = stroke)
+                drawCircle(color = strokeColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.71f, h * 0.27f))
+
+                // Middle circuit trace + node
+                drawLine(
+                    color = strokeColor,
+                    start = Offset(spineX, h * 0.50f),
+                    end = Offset(w * 0.72f, h * 0.50f),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(color = strokeColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.75f, h * 0.50f))
+
+                // Bottom circuit trace + node
+                val botTrace = Path().apply {
+                    moveTo(spineX, h * 0.63f)
+                    lineTo(w * 0.63f, h * 0.63f)
+                    lineTo(w * 0.68f, h * 0.70f)
+                }
+                drawPath(path = botTrace, color = strokeColor, style = stroke)
+                drawCircle(color = strokeColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.71f, h * 0.73f))
             }
         }
     }

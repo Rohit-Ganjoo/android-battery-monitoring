@@ -6,17 +6,34 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import com.local.batterymonitor.data.BuiltInCategories
 
+enum class SystemGroup(val id: String, val label: String) {
+    LAUNCHER("sys_launcher", "Launcher"),
+    SYSTEM_UI("sys_ui", "System UI"),
+    PHONE_CALLS("sys_phone", "Phone and calls"),
+    KEYBOARD("sys_keyboard", "Keyboard"),
+    GOOGLE_SERVICES("sys_google", "Google services"),
+    OEM_APPS("sys_oem", "Phone maker apps"),
+    SETTINGS("sys_settings", "Settings"),
+    OTHER_SYSTEM("sys_other", "Other system")
+}
+
 data class ResolvedAppInfo(
     val packageName: String,
     val label: String,
     val isSystemApp: Boolean,
+    val systemGroup: SystemGroup?,
     val autoCategoryId: String,
+    val categoryReason: String,
     val icon: Drawable?
 )
 
 class AppClassifier(context: Context) {
     private val pm = context.applicationContext.packageManager
     private val cache = mutableMapOf<String, ResolvedAppInfo>()
+
+    fun clearCache() {
+        cache.clear()
+    }
 
     fun resolve(packageName: String): ResolvedAppInfo {
         return cache.getOrPut(packageName) {
@@ -30,87 +47,117 @@ class AppClassifier(context: Context) {
             } else {
                 packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
             }
-            val isSystem = if (appInfo != null) {
+            val isOsSystem = if (appInfo != null) {
                 (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
                     (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
             } else {
                 false
             }
+            val (autoCategory, reason) = classifyOffline(packageName, label, appInfo)
+
+            // User-facing preinstalled apps (Chrome, YouTube, Camera, Gallery, Maps, etc.)
+            // are treated as normal apps in their own category rather than buried in System.
+            val isUserFacingPreinstalled = packageName in PopularAppsCatalog.USER_FACING_PREINSTALLED ||
+                (isOsSystem && hasLaunchIntent(packageName) && autoCategory != BuiltInCategories.UNCATEGORISED && !isCoreSystemPackage(packageName))
+            val treatAsSystem = isOsSystem && !isUserFacingPreinstalled
+            val sysGroup = if (treatAsSystem) classifySystemGroup(packageName, label) else null
+
             val icon = try {
                 if (appInfo != null) pm.getApplicationIcon(appInfo) else null
             } catch (_: Throwable) {
                 null
             }
-            val autoCategory = guessCategory(packageName, label, appInfo)
+
             ResolvedAppInfo(
                 packageName = packageName,
                 label = label,
-                isSystemApp = isSystem,
+                isSystemApp = treatAsSystem,
+                systemGroup = sysGroup,
                 autoCategoryId = autoCategory,
+                categoryReason = reason,
                 icon = icon
             )
         }
     }
 
-    private fun guessCategory(pkg: String, label: String, appInfo: ApplicationInfo?): String {
+    /**
+     * 4-tier offline classification order (tier 1 = manual override is checked in repository):
+     * 2. Bundled popular global + Indian apps catalog
+     * 3. Android ApplicationInfo.category / FLAG_IS_GAME
+     * 4. Uncategorised
+     */
+    private fun classifyOffline(pkg: String, label: String, appInfo: ApplicationInfo?): Pair<String, String> {
+        PopularAppsCatalog.lookup(pkg, label)?.let { catId ->
+            return catId to "Built-in app list"
+        }
+
+        if (appInfo != null) {
+            @Suppress("DEPRECATION")
+            val isLegacyGame = (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+            if (isLegacyGame || appInfo.category == ApplicationInfo.CATEGORY_GAME) {
+                return BuiltInCategories.GAMES to "Android game flag"
+            }
+            val osCat = when (appInfo.category) {
+                ApplicationInfo.CATEGORY_SOCIAL -> BuiltInCategories.SOCIAL_MEDIA
+                ApplicationInfo.CATEGORY_AUDIO,
+                ApplicationInfo.CATEGORY_VIDEO -> BuiltInCategories.ENTERTAINMENT
+                ApplicationInfo.CATEGORY_IMAGE -> BuiltInCategories.CAMERA_PHOTOS
+                ApplicationInfo.CATEGORY_MAPS -> BuiltInCategories.TRAVEL_MAPS
+                ApplicationInfo.CATEGORY_PRODUCTIVITY -> BuiltInCategories.PRODUCTIVE
+                ApplicationInfo.CATEGORY_NEWS -> BuiltInCategories.BROWSING
+                else -> null
+            }
+            if (osCat != null) {
+                return osCat to "Android app category"
+            }
+        }
+
+        return BuiltInCategories.UNCATEGORISED to "Not recognised"
+    }
+
+    private fun classifySystemGroup(pkg: String, label: String): SystemGroup {
         val p = pkg.lowercase()
         val l = label.lowercase()
+        return when {
+            p.contains("launcher") || p.contains("home") && (p.contains("sec") || p.contains("pixel") || p.contains("oneui")) ||
+                l.contains("one ui home") -> SystemGroup.LAUNCHER
 
-        // Explicit package heuristics first (higher precision than OS bucket)
-        when {
+            p == "com.android.systemui" || p.contains("systemui") || p.contains("aodservice") ||
+                p.contains("keyguard") -> SystemGroup.SYSTEM_UI
+
             p.contains("dialer") || p.contains("incallui") || p.contains("telecom") ||
-                p.contains("phone") && !p.contains("headphones") ||
-                p.contains("zoom") || p.contains("teams") || p.contains("meet") || p.contains("skype") ->
-                return BuiltInCategories.CALLING
+                p.contains("telephony") || p.contains("call") || p.contains("ims") ||
+                p.contains("carrier") -> SystemGroup.PHONE_CALLS
 
-            p.contains("whatsapp") || p.contains("telegram") || p.contains("signal") ||
-                p.contains("messaging") || p.contains("mms") || p.contains("messenger") ||
-                p.contains("discord") || p.contains("viber") || p.contains("slack") ->
-                return BuiltInCategories.MESSAGING
+            p.contains("honeyboard") || p.contains("inputmethod") || p.contains("keyboard") ||
+                p.contains("gboard") || p.contains("swiftkey") -> SystemGroup.KEYBOARD
 
-            p.contains("instagram") || p.contains("facebook") || p.contains("twitter") ||
-                p.contains("reddit") || p.contains("snapchat") || p.contains("tiktok") ||
-                p.contains("musically") || p.contains("linkedin") || p.contains("pinterest") ||
-                p.contains("threads") || p.contains("barcelona") ->
-                return BuiltInCategories.SOCIAL_MEDIA
+            p.startsWith("com.google.android.gms") || p.startsWith("com.google.android.gsf") ||
+                p == "com.android.vending" || p.startsWith("com.google.android.ext") ||
+                p.contains("googlequicksearchbox") || p.contains("play.") -> SystemGroup.GOOGLE_SERVICES
 
-            p.contains("chrome") || p.contains("sbrowser") || p.contains("firefox") ||
-                p.contains("opera") || p.contains("brave") || p.contains("edge") ||
-                p.contains("duckduckgo") || p.contains("browser") || l.contains("browser") ->
-                return BuiltInCategories.BROWSING
+            p == "com.android.settings" || p.contains("settings") || p.contains("bixby") ||
+                p.contains("lool") || p.contains("devicecare") -> SystemGroup.SETTINGS
 
-            p.contains("youtube") || p.contains("netflix") || p.contains("primevideo") ||
-                p.contains("hotstar") || p.contains("spotify") || p.contains("twitch") ||
-                p.contains("disney") || p.contains("vlc") || p.contains("plex") ||
-                p.contains("music") || p.contains("podcast") ||
-                p.contains("camera") || p.contains("gallery") || p.contains("photos") ||
-                p.contains("photoretouching") ->
-                return BuiltInCategories.ENTERTAINMENT
+            p.startsWith("com.samsung.") || p.startsWith("com.sec.") || p.startsWith("com.oneplus.") ||
+                p.startsWith("com.motorola.") || p.startsWith("com.miui.") || p.startsWith("com.xiaomi.") ||
+                p.startsWith("com.oplus.") -> SystemGroup.OEM_APPS
 
-            p.contains("docs") || p.contains("sheets") || p.contains("slides") ||
-                p.contains("office") || p.contains("notion") || p.contains("notes") ||
-                p.contains("calendar") || p.contains("gmail") || p.contains("outlook") ||
-                p.contains("keep") || p.contains("drive") || p.contains("todo") ||
-                p.contains("tasks") || p.contains("pdf") || p.contains("acrobat") ||
-                p.contains("batterymonitor") || p.contains("paisa") || p.contains("spay") ||
-                p.contains("wallet") || p.contains("gpay") || p.contains("paytm") ||
-                p.contains("phonepe") || p.contains("shealth") || p.contains("health") ||
-                p.contains("fitness") || p.contains("file.explorer") || p.contains("files") ||
-                p.contains("myfiles") || p.contains("apps.adm") || p.contains("findmy") ||
-                p.contains("maps") || p.contains("calculator") || p.contains("clock") ||
-                p.contains("weather") || p.contains("contacts") ->
-                return BuiltInCategories.PRODUCTIVE
+            else -> SystemGroup.OTHER_SYSTEM
         }
+    }
 
-        // Fall back to Android's ApplicationInfo.category
-        return when (appInfo?.category) {
-            ApplicationInfo.CATEGORY_GAME -> BuiltInCategories.GAMES
-            ApplicationInfo.CATEGORY_SOCIAL -> BuiltInCategories.SOCIAL_MEDIA
-            ApplicationInfo.CATEGORY_AUDIO,
-            ApplicationInfo.CATEGORY_VIDEO,
-            ApplicationInfo.CATEGORY_IMAGE -> BuiltInCategories.ENTERTAINMENT
-            ApplicationInfo.CATEGORY_PRODUCTIVITY -> BuiltInCategories.PRODUCTIVE
-            else -> BuiltInCategories.OTHER
-        }
+    private fun isCoreSystemPackage(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return p == "com.android.systemui" ||
+            p == "com.android.settings" ||
+            p.contains("launcher") ||
+            p.contains("honeyboard") ||
+            p.contains("inputmethod") ||
+            p.startsWith("com.google.android.gms")
+    }
+
+    private fun hasLaunchIntent(packageName: String): Boolean {
+        return runCatching { pm.getLaunchIntentForPackage(packageName) != null }.getOrDefault(false)
     }
 }

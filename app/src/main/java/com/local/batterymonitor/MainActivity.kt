@@ -15,6 +15,8 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -23,12 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -36,10 +39,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.local.batterymonitor.data.AppPreferences
 import com.local.batterymonitor.ui.AppsViewModel
 import com.local.batterymonitor.ui.GraphViewModel
+import com.local.batterymonitor.ui.InsightsViewModel
 import com.local.batterymonitor.ui.MainViewModel
 import com.local.batterymonitor.ui.ReportsViewModel
 import com.local.batterymonitor.ui.screens.AppsScreen
 import com.local.batterymonitor.ui.screens.GraphScreen
+import com.local.batterymonitor.ui.screens.InsightsScreen
 import com.local.batterymonitor.ui.screens.OverviewScreen
 import com.local.batterymonitor.ui.screens.RecordingHealthScreen
 import com.local.batterymonitor.ui.screens.ReportsScreen
@@ -55,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val graphViewModel: GraphViewModel by viewModels()
     private val appsViewModel: AppsViewModel by viewModels()
+    private val insightsViewModel: InsightsViewModel by viewModels()
     private val reportsViewModel: ReportsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +102,7 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     graphViewModel = graphViewModel,
                     appsViewModel = appsViewModel,
+                    insightsViewModel = insightsViewModel,
                     reportsViewModel = reportsViewModel,
                     supportedRefreshRates = supportedRates,
                     onExitApp = { finish() }
@@ -149,6 +156,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshPermissions()
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Apply any pending theme icon switch ONCE when leaving the app so OEM launchers
+        // (especially Samsung One UI Home) never drop the app icon from the drawer.
+        viewModel.applyLauncherIconIfNeeded()
+    }
 }
 
 @Composable
@@ -156,12 +170,15 @@ private fun BatteryMonitorApp(
     viewModel: MainViewModel,
     graphViewModel: GraphViewModel,
     appsViewModel: AppsViewModel,
+    insightsViewModel: InsightsViewModel,
     reportsViewModel: ReportsViewModel,
     supportedRefreshRates: List<Int>,
     onExitApp: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val coroutineScope = rememberCoroutineScope()
+    val selectedTab = pagerState.currentPage
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showReports by rememberSaveable { mutableStateOf(false) }
     var showHealthCheck by rememberSaveable { mutableStateOf(false) }
@@ -181,6 +198,7 @@ private fun BatteryMonitorApp(
     val permissions by viewModel.permissions.collectAsStateWithLifecycle()
     val graphUiState by graphViewModel.uiState.collectAsStateWithLifecycle()
     val appsUiState by appsViewModel.uiState.collectAsStateWithLifecycle()
+    val insightsUiState by insightsViewModel.uiState.collectAsStateWithLifecycle()
     val appCategories by appsViewModel.categories.collectAsStateWithLifecycle()
     val selectedThemeId by viewModel.selectedThemeId.collectAsStateWithLifecycle()
     val graphPalette by viewModel.graphPalette.collectAsStateWithLifecycle()
@@ -222,7 +240,7 @@ private fun BatteryMonitorApp(
         appsViewModel.navigateBackToAllCategories()
     }
     BackHandler(enabled = !showHealthCheck && !showReports && !showSettings && selectedTab != 0 && !(selectedTab == 2 && appsUiState.selectedCategoryId != null)) {
-        selectedTab = 0
+        coroutineScope.launch { pagerState.animateScrollToPage(0) }
     }
     BackHandler(enabled = !showHealthCheck && !showReports && !showSettings && selectedTab == 0) {
         val now = System.currentTimeMillis()
@@ -243,35 +261,27 @@ private fun BatteryMonitorApp(
                     containerColor = BatteryColors.Surface,
                     contentColor = BatteryColors.TextPrimary
                 ) {
-                    val tabs = listOf("Overview", "Graph", "Apps")
+                    val tabs = listOf("Overview", "Graph", "Apps", "Insights")
                     tabs.forEachIndexed { index, title ->
                         NavigationBarItem(
                             selected = selectedTab == index,
-                            onClick = { selectedTab = index },
+                            onClick = {
+                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                            },
                             icon = {
-                                if (LocalIsNothingTheme.current) {
-                                    NothingNavIcon(
-                                        tabIndex = index,
-                                        color = if (selectedTab == index) BatteryColors.Accent else BatteryColors.TextMuted
-                                    )
-                                } else {
-                                    Text(
-                                        text = when (index) {
-                                            0 -> "⚡"
-                                            1 -> "∿"
-                                            else -> "▦"
-                                        },
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                NothingNavIcon(
+                                    tabIndex = index,
+                                    color = if (selectedTab == index) BatteryColors.Accent else BatteryColors.TextMuted,
+                                    selected = selectedTab == index
+                                )
                             },
                             label = { Text(title) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = if (LocalIsNothingTheme.current) BatteryColors.Accent else BatteryColors.Charging,
+                                selectedIconColor = BatteryColors.TextPrimary,
                                 selectedTextColor = BatteryColors.TextPrimary,
                                 unselectedIconColor = BatteryColors.TextMuted,
                                 unselectedTextColor = BatteryColors.TextMuted,
-                                indicatorColor = (if (LocalIsNothingTheme.current) BatteryColors.Accent else BatteryColors.Charging).copy(alpha = 0.16f)
+                                indicatorColor = androidx.compose.ui.graphics.Color.Transparent
                             )
                         )
                     }
@@ -337,59 +347,78 @@ private fun BatteryMonitorApp(
                     onBack = { showSettings = false }
                 )
             } else {
-                when (selectedTab) {
-                    0 -> OverviewScreen(
-                        isServiceRunning = isServiceRunning,
-                        latestReading = latestReading,
-                        overviewCurrentMa = overviewCurrentMa,
-                        latestDetails = latestDetails,
-                        dischargeStats = dischargeStats,
-                        top3Apps = top3Apps,
-                        sparkData = overviewSparkData,
-                        permissions = permissions,
-                        onToggleService = { start ->
-                            if (start) viewModel.startMonitoring() else viewModel.stopMonitoring()
-                        },
-                        onOpenSettings = { showSettings = true },
-                        onOpenAppsTab = { selectedTab = 2 },
-                        onRequestNotificationPermission = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 0,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    when (page) {
+                        0 -> OverviewScreen(
+                            isServiceRunning = isServiceRunning,
+                            latestReading = latestReading,
+                            overviewCurrentMa = overviewCurrentMa,
+                            latestDetails = latestDetails,
+                            dischargeStats = dischargeStats,
+                            top3Apps = top3Apps,
+                            sparkData = overviewSparkData,
+                            permissions = permissions,
+                            onToggleService = { start ->
+                                if (start) viewModel.startMonitoring() else viewModel.stopMonitoring()
+                            },
+                            onOpenSettings = { showSettings = true },
+                            onOpenAppsTab = {
+                                coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                            },
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             }
-                        }
-                    )
-                    1 -> GraphScreen(
-                        uiState = graphUiState,
-                        onRefreshIfToday = graphViewModel::refreshIfToday,
-                        onSelectDay = graphViewModel::selectDay,
-                        onSelectRange = graphViewModel::selectRange,
-                        onJumpToNow = graphViewModel::jumpToNow,
-                        onToggleMetric = graphViewModel::toggleMetric,
-                        onToggleCharging = graphViewModel::toggleChargingFilter,
-                        onToggleDischarging = graphViewModel::toggleDischargingFilter,
-                        onUpdateViewport = graphViewModel::updateViewport,
-                        onSelectPointAtTimestamp = graphViewModel::selectPointAtTimestamp,
-                        onSelectWindowPosition = graphViewModel::selectWindowPosition,
-                        onStepPrevious = graphViewModel::stepPrevious,
-                        onStepNext = graphViewModel::stepNext
-                    )
-                    2 -> AppsScreen(
-                        uiState = appsUiState,
-                        categories = appCategories,
-                        onRefresh = appsViewModel::refresh,
-                        onSelectDay = appsViewModel::selectDay,
-                        onSelectRange = appsViewModel::selectRange,
-                        onStepWindowPrev = appsViewModel::stepWindowPrevious,
-                        onStepWindowNext = appsViewModel::stepWindowNext,
-                        onToggleSystemApps = appsViewModel::toggleShowSystemApps,
-                        onDrillIntoCategory = appsViewModel::drillIntoCategory,
-                        onBackToAll = appsViewModel::navigateBackToAllCategories,
-                        onToggleSort = appsViewModel::toggleSort,
-                        onAssignAppCategory = appsViewModel::assignAppCategory,
-                        onAddCategory = appsViewModel::addCustomCategory,
-                        onRenameCategory = appsViewModel::renameCustomCategory,
-                        onDeleteCategory = appsViewModel::deleteCustomCategory
-                    )
+                        )
+                        1 -> GraphScreen(
+                            uiState = graphUiState,
+                            onRefreshIfToday = graphViewModel::refreshIfToday,
+                            onSelectDay = graphViewModel::selectDay,
+                            onSelectRange = graphViewModel::selectRange,
+                            onJumpToNow = graphViewModel::jumpToNow,
+                            onToggleMetric = graphViewModel::toggleMetric,
+                            onToggleCharging = graphViewModel::toggleChargingFilter,
+                            onToggleDischarging = graphViewModel::toggleDischargingFilter,
+                            onUpdateViewport = graphViewModel::updateViewport,
+                            onSelectPointAtTimestamp = graphViewModel::selectPointAtTimestamp,
+                            onSelectWindowPosition = graphViewModel::selectWindowPosition,
+                            onStepPrevious = graphViewModel::stepPrevious,
+                            onStepNext = graphViewModel::stepNext
+                        )
+                        2 -> AppsScreen(
+                            uiState = appsUiState,
+                            categories = appCategories,
+                            onRefresh = appsViewModel::refresh,
+                            onSelectDay = appsViewModel::selectDay,
+                            onSelectRange = appsViewModel::selectRange,
+                            onStepWindowPrev = appsViewModel::stepWindowPrevious,
+                            onStepWindowNext = appsViewModel::stepWindowNext,
+                            onToggleSystemApps = appsViewModel::toggleShowSystemApps,
+                            onDrillIntoCategory = appsViewModel::drillIntoCategory,
+                            onBackToAll = appsViewModel::navigateBackToAllCategories,
+                            onToggleSort = appsViewModel::toggleSort,
+                            onAssignAppCategory = appsViewModel::assignAppCategory,
+                            onAssignMultipleCategories = appsViewModel::assignMultipleAppsCategory,
+                            onAddCategory = appsViewModel::addCustomCategory,
+                            onRenameCategory = appsViewModel::renameCustomCategory,
+                            onDeleteCategory = appsViewModel::deleteCustomCategory
+                        )
+                        3 -> InsightsScreen(
+                            uiState = insightsUiState,
+                            onRefresh = { insightsViewModel.refresh() },
+                            onSelectForecastHours = insightsViewModel::selectForecastHoursAhead,
+                            onEnableWeather = insightsViewModel::enableWeatherAndFetch,
+                            onLocationDenied = insightsViewModel::onLocationPermissionDenied,
+                            onDisableWeather = insightsViewModel::disableWeather,
+                            onDeleteWeather = insightsViewModel::deleteSavedWeather,
+                            onRefreshWeather = insightsViewModel::refreshWeather
+                        )
+                    }
                 }
             }
         }

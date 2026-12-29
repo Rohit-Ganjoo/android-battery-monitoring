@@ -64,6 +64,7 @@ class AppsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
+        repository.clearClassifierCache()
         val state = _uiState.value
         val updatedDays = GraphMath.buildLast7Days()
         val day = updatedDays.getOrElse(state.selectedDayIndex) { updatedDays.first() }
@@ -145,6 +146,16 @@ class AppsViewModel(application: Application) : AndroidViewModel(application) {
     fun assignAppCategory(packageName: String, categoryId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             categoryDao.setOverride(AppCategoryOverrideEntity(packageName, categoryId))
+            refresh()
+        }
+    }
+
+    fun assignMultipleAppsCategory(packageNames: List<String>, categoryId: String) {
+        if (packageNames.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            packageNames.forEach { pkg ->
+                categoryDao.setOverride(AppCategoryOverrideEntity(pkg, categoryId))
+            }
             refresh()
         }
     }

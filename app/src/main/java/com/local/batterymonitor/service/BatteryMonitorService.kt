@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
+import com.local.batterymonitor.battery.BatteryAlertManager
 import com.local.batterymonitor.battery.BatteryDetails
 import com.local.batterymonitor.battery.BatteryDetailsReader
 import com.local.batterymonitor.battery.BatteryReader
@@ -46,6 +47,7 @@ class BatteryMonitorService : Service() {
     private lateinit var calibrator: CurrentCalibrator
     private lateinit var reader: BatteryReader
     private lateinit var detailsReader: BatteryDetailsReader
+    private lateinit var alertManager: BatteryAlertManager
 
     private val bufferMutex = Mutex()
     private val pendingBuffer = mutableListOf<BatteryReadingRaw>()
@@ -123,6 +125,7 @@ class BatteryMonitorService : Service() {
         calibrator = CurrentCalibrator(prefs)
         reader = BatteryReader(this, calibrator)
         detailsReader = BatteryDetailsReader(this, prefs)
+        alertManager = BatteryAlertManager(this, prefs)
 
         NotificationHelper.ensureChannel(this)
         val initialReading = reader.readSnapshot()
@@ -143,9 +146,62 @@ class BatteryMonitorService : Service() {
         isScreenInteractive = initialReading.isScreenOn
 
         serviceScope.launch {
+            runCatching { seedCycleCountsIfNeeded() }
             runCatching { RetentionManager.compactIfDue(database, prefs) }
         }
         restartSamplingLoop()
+    }
+
+    private suspend fun seedCycleCountsIfNeeded() {
+        if (prefs.cycleCountsSeeded) return
+        val rows = database.batteryDao().getRawInRange(0L, System.currentTimeMillis())
+        var total = 0
+        var full = 0
+        var inCharge = false
+        var startMs = 0L
+        var endMs = 0L
+        var maxPct = -1
+
+        for (row in rows) {
+            if (row.isCharging) {
+                if (!inCharge) {
+                    inCharge = true
+                    startMs = row.timestampMs
+                    endMs = row.timestampMs
+                    maxPct = row.batteryPercent
+                } else {
+                    if (row.timestampMs - endMs > 15L * 60L * 1_000L) {
+                        // Treat long unrecorded gap as separate charging session
+                        if (endMs - startMs >= BatteryDetailsReader.MIN_SESSION_DURATION_MS) {
+                            total += 1
+                            if (maxPct > BatteryDetailsReader.FULL_CHARGE_THRESHOLD_PERCENT) full += 1
+                        }
+                        startMs = row.timestampMs
+                        maxPct = row.batteryPercent
+                    }
+                    endMs = row.timestampMs
+                    if (row.batteryPercent > maxPct) maxPct = row.batteryPercent
+                }
+            } else if (inCharge) {
+                if (endMs - startMs >= BatteryDetailsReader.MIN_SESSION_DURATION_MS) {
+                    total += 1
+                    if (maxPct > BatteryDetailsReader.FULL_CHARGE_THRESHOLD_PERCENT) full += 1
+                }
+                inCharge = false
+                maxPct = -1
+            }
+        }
+        // Only count the trailing open session if the phone is NOT currently charging;
+        // if it IS currently charging, BatteryDetailsReader counts it live and commits on unplug.
+        if (inCharge && !prefs.isCurrentlyChargingSession) {
+            if (endMs - startMs >= BatteryDetailsReader.MIN_SESSION_DURATION_MS) {
+                total += 1
+                if (maxPct > BatteryDetailsReader.FULL_CHARGE_THRESHOLD_PERCENT) full += 1
+            }
+        }
+        prefs.totalChargeCycles = total
+        prefs.fullChargeCount = full
+        prefs.cycleCountsSeeded = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -187,6 +243,7 @@ class BatteryMonitorService : Service() {
                 _overviewCurrentMa.value = computeOverviewCurrent(reading)
                 _latestDetails.value = detailsReader.readDetails(reading)
                 _calibrationStatus.value = calibrator.status()
+                alertManager.evaluate(reading)
 
                 bufferMutex.withLock {
                     pendingBuffer.add(reading)

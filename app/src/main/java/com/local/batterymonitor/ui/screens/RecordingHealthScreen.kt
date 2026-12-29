@@ -64,7 +64,9 @@ fun RecordingHealthScreen(
     val context = LocalContext.current
     var report by remember { mutableStateOf<LastNightReport?>(null) }
 
-    LaunchedEffect(sleepStartHour, sleepEndHour) {
+    // Sleep window UI removed: app records 24/7 continuously.
+    // Analyze the last 24 hours for the recording health report.
+    LaunchedEffect(Unit) {
         report = withContext(Dispatchers.IO) {
             SleepHealthAnalyzer.analyzeLastNight(context)
         }
@@ -94,34 +96,24 @@ fun RecordingHealthScreen(
             }
         }
 
-        // Sleep window & morning notification settings
+        // Morning notification toggle only (no sleep window — recording is always 24/7 continuous)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Sleep Window", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = BatteryColors.TextPrimary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Start: ${formatHour12(sleepStartHour)}", style = MaterialTheme.typography.bodyMedium, color = BatteryColors.TextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = { onChangeSleepStartHour((sleepStartHour + 23) % 24) }) { Text("−1h") }
-                            OutlinedButton(onClick = { onChangeSleepStartHour((sleepStartHour + 1) % 24) }) { Text("+1h") }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("End: ${formatHour12(sleepEndHour)}", style = MaterialTheme.typography.bodyMedium, color = BatteryColors.TextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = { onChangeSleepEndHour((sleepEndHour + 23) % 24) }) { Text("−1h") }
-                            OutlinedButton(onClick = { onChangeSleepEndHour((sleepEndHour + 1) % 24) }) { Text("+1h") }
-                        }
-                    }
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Recording is continuous 24/7 — no sleep pause.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BatteryColors.Charging
+                    )
                     HorizontalDivider(color = BatteryColors.Border)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Morning summary notification", style = MaterialTheme.typography.bodyMedium, color = BatteryColors.TextPrimary)
-                            Text("Sent once on first unlock after sleep window (no wakelocks).", style = MaterialTheme.typography.labelSmall, color = BatteryColors.TextMuted)
+                            Text("Optional daily summary on first unlock (no wakelocks).", style = MaterialTheme.typography.labelSmall, color = BatteryColors.TextMuted)
                         }
                         Switch(checked = morningNotificationEnabled, onCheckedChange = onToggleMorningNotification)
                     }
@@ -137,7 +129,7 @@ fun RecordingHealthScreen(
                 colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Last Night Report", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = BatteryColors.Accent)
+                    Text("Last 24 Hours Report", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = BatteryColors.Accent)
                     val r = report
                     if (r == null) {
                         Text("Analyzing…", style = MaterialTheme.typography.bodySmall, color = BatteryColors.TextSecondary)

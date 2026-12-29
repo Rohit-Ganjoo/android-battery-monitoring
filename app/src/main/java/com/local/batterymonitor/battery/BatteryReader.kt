@@ -105,7 +105,7 @@ class BatteryReader(
             return lastForegroundApp
         }
 
-        val queryStart = if (lastForegroundCheckMs == 0L) nowMs - 10 * 60 * 1000L else lastForegroundCheckMs - 1_000L
+        val queryStart = if (lastForegroundCheckMs == 0L) nowMs - 60 * 60 * 1000L else lastForegroundCheckMs - 1_000L
         lastForegroundCheckMs = nowMs
 
         return try {

@@ -128,9 +128,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMatchAppIconToTheme(enabled: Boolean) {
-        prefs.matchAppIconToTheme = enabled
-        _matchAppIconToTheme.value = enabled
-        AppIconManager.syncLauncherIcon(appContext, enabled, _selectedThemeId.value)
+        prefs.matchAppIconToTheme = false
+        _matchAppIconToTheme.value = false
+    }
+
+    fun applyLauncherIconIfNeeded() {
+        // Single Nothing Style icon is now bound directly to MainActivity.
     }
 
     fun setRefreshRateHz(hz: Int) {
@@ -139,9 +142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _refreshRateHz.value = valid
     }
 
-    private fun loadThemeId(): AppThemeId {
-        return runCatching { AppThemeId.valueOf(prefs.selectedThemeName) }.getOrDefault(AppThemeId.ONE_UI)
-    }
+    private fun loadThemeId(): AppThemeId = AppThemeId.NOTHING
 
     private fun loadGraphPalette(themeId: AppThemeId): GraphPalette {
         var palette = GraphPalette.defaultFor(themeId)
@@ -158,7 +159,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.selectedThemeName = themeId.name
         _selectedThemeId.value = themeId
         _graphPalette.value = loadGraphPalette(themeId)
-        AppIconManager.syncLauncherIcon(appContext, _matchAppIconToTheme.value, themeId)
     }
 
     fun setGraphColor(key: GraphColorKey, color: Color) {

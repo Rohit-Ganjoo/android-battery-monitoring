@@ -47,6 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.local.batterymonitor.data.AppPreferences
 import com.local.batterymonitor.ui.theme.AppThemeId
@@ -152,7 +155,7 @@ fun SettingsScreen(
             }
         }
 
-        // Theme selector
+        // Graph colors (Nothing Style is the only theme)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -164,89 +167,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Theme",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = BatteryColors.TextPrimary
-                    )
-
-                    AppThemeId.entries.forEach { theme ->
-                        val selected = theme == selectedThemeId
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) BatteryColors.Accent.copy(alpha = 0.14f) else BatteryColors.SurfaceElevated,
-                            border = BorderStroke(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) BatteryColors.Accent else BatteryColors.Border
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectTheme(theme) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = theme.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) BatteryColors.Accent else BatteryColors.TextPrimary
-                                    )
-                                    Text(
-                                        text = theme.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = BatteryColors.TextSecondary
-                                    )
-                                }
-                                if (selected) {
-                                    Text("✓", color = BatteryColors.Accent, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = BatteryColors.Border)
-
-                    // Match app icon to theme toggle (default Off)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    text = "Match app icon to theme",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = BatteryColors.TextPrimary
-                                )
-                                Text(
-                                    text = "Switches the launcher icon to match any of the 5 themes.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BatteryColors.TextSecondary
-                                )
-                            }
-                            Switch(
-                                checked = matchAppIconToTheme,
-                                onCheckedChange = onToggleMatchAppIcon
-                            )
-                        }
-                        Text(
-                            text = "Note: Some launchers may delay the icon change or remove the home screen shortcut.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BatteryColors.TextMuted
-                        )
-                    }
-
-                    HorizontalDivider(color = BatteryColors.Border)
-
-                    // Advanced per-theme graph color customization
+                    // Advanced graph color customization
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -257,13 +178,13 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Advanced: Graph Colors (${selectedThemeId.label})",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                text = "Graph Colors",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = BatteryColors.TextPrimary
                             )
                             Text(
-                                text = "Customize every line, marker, accent, and shade for this theme",
+                                text = "Customize every line, marker, accent, and shade",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BatteryColors.TextMuted
                             )
@@ -317,7 +238,7 @@ fun SettingsScreen(
                                 border = BorderStroke(1.dp, BatteryColors.Border),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Reset ${selectedThemeId.label} graph colors", color = BatteryColors.TextSecondary)
+                                Text("Reset graph colors", color = BatteryColors.TextSecondary)
                             }
                         }
                     }
@@ -424,37 +345,9 @@ fun SettingsScreen(
             }
         }
 
-        // Widget animation toggle
+        // Local Battery Alerts section
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
-                border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(
-                            text = "Widget Animation",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BatteryColors.TextPrimary
-                        )
-                        Text(
-                            text = "Flowing water frames via ViewFlipper (pauses when screen is off or in Power Saver).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BatteryColors.TextSecondary
-                        )
-                    }
-                    Switch(checked = widgetAnimationEnabled, onCheckedChange = onToggleWidgetAnimation)
-                }
-            }
+            LocalBatteryAlertsCard()
         }
 
         // Recording Health Check section
@@ -556,11 +449,226 @@ fun SettingsScreen(
                         color = BatteryColors.TextSecondary
                     )
                     Text(
-                        text = "Network access: None (no INTERNET permission)",
+                        text = "Network access: Optional weather only (off by default)",
                         style = MaterialTheme.typography.bodySmall,
                         color = BatteryColors.Charging
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LocalBatteryAlertsCard() {
+    val context = LocalContext.current
+    val prefs = remember { AppPreferences(context) }
+
+    var chargeEnabled by remember { mutableStateOf(prefs.alertChargeTargetEnabled) }
+    var chargeTarget by remember { mutableStateOf(prefs.alertChargeTargetPercent) }
+    var tempEnabled by remember { mutableStateOf(prefs.alertHighTempEnabled) }
+    var tempThreshold by remember { mutableStateOf(prefs.alertHighTempC) }
+    var lowEnabled by remember { mutableStateOf(prefs.alertLowBatteryEnabled) }
+    var lowThreshold by remember { mutableStateOf(prefs.alertLowBatteryPercent) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+        border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Local Battery Alerts",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BatteryColors.TextPrimary
+                )
+                Text(
+                    text = "Runs inside background recording with zero extra wakeups.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BatteryColors.TextSecondary
+                )
+            }
+
+            // Charge target reminder
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Charge target reminder",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Notify when to unplug (non-root apps cannot stop charging).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BatteryColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = chargeEnabled,
+                        onCheckedChange = {
+                            chargeEnabled = it
+                            prefs.alertChargeTargetEnabled = it
+                        }
+                    )
+                }
+                AnimatedVisibility(visible = chargeEnabled) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppPreferences.ALLOWED_CHARGE_TARGETS.forEach { pct ->
+                            FilterChip(
+                                selected = chargeTarget == pct,
+                                onClick = {
+                                    chargeTarget = pct
+                                    prefs.alertChargeTargetPercent = pct
+                                },
+                                label = { Text("$pct%") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BatteryColors.Accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = BatteryColors.Accent
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = BatteryColors.Border)
+
+            // High temperature warning
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "High temperature warning",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Alert once when temp hits the limit (15-min cooldown).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BatteryColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = tempEnabled,
+                        onCheckedChange = {
+                            tempEnabled = it
+                            prefs.alertHighTempEnabled = it
+                        }
+                    )
+                }
+                AnimatedVisibility(visible = tempEnabled) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppPreferences.ALLOWED_HIGH_TEMPS.forEach { t ->
+                            FilterChip(
+                                selected = tempThreshold == t,
+                                onClick = {
+                                    tempThreshold = t
+                                    prefs.alertHighTempC = t
+                                },
+                                label = { Text("${t.toInt()}°C") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BatteryColors.Accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = BatteryColors.Accent
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = BatteryColors.Border)
+
+            // Low battery warning
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Low battery warning",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = BatteryColors.TextPrimary
+                        )
+                        Text(
+                            text = "Alert while discharging below your threshold.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BatteryColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = lowEnabled,
+                        onCheckedChange = {
+                            lowEnabled = it
+                            prefs.alertLowBatteryEnabled = it
+                        }
+                    )
+                }
+                AnimatedVisibility(visible = lowEnabled) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppPreferences.ALLOWED_LOW_BATTERY.forEach { pct ->
+                            FilterChip(
+                                selected = lowThreshold == pct,
+                                onClick = {
+                                    lowThreshold = pct
+                                    prefs.alertLowBatteryPercent = pct
+                                },
+                                label = { Text("$pct%") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BatteryColors.Accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = BatteryColors.Accent
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = BatteryColors.Border)
+
+            OutlinedButton(
+                onClick = {
+                    val primary = Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+                    val fallback = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                    runCatching {
+                        context.startActivity(primary)
+                    }.onFailure {
+                        runCatching { context.startActivity(fallback) }
+                    }
+                },
+                border = BorderStroke(1.dp, BatteryColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open system Battery settings", color = BatteryColors.TextSecondary)
             }
         }
     }

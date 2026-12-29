@@ -7,31 +7,14 @@
     android:clipChildren="true"
     android:clipToPadding="true">
 
-    <!-- Animated looping wave frames (used when screen ON, power saver OFF, animation enabled) -->
-    <ViewFlipper
-        android:id="@+id/widget_wave_flipper"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:autoStart="true"
-        android:flipInterval="300"
-        android:visibility="visible">
-
-        <ImageView android:id="@+id/wave_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/wave_frame_1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/wave_frame_2" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/wave_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/wave_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/wave_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
-    </ViewFlipper>
-
-    <!-- Static wave fallback (screen off, power saver on, or animation disabled) -->
+    <!-- Static battery fill -->
     <ImageView
         android:id="@+id/widget_wave_static"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:visibility="gone" />
+        android:visibility="visible" />
 
     <!-- Foreground text overlay -->
     <LinearLayout

@@ -2,7 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- NO INTERNET permission: all data stays strictly on the device -->
+    <!-- INTERNET & ACCESS_COARSE_LOCATION are used STRICTLY for optional user-triggered Open-Meteo weather (off by default). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -18,92 +20,21 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_nothing"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_nothing_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BatteryMonitor">
 
-        <!-- MainActivity stays exported without LAUNCHER so notifications & internal intents always work -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.BatteryMonitor" />
-
-        <!-- Default launcher icon alias -->
-        <activity-alias
-            android:name=".MainActivityDefault"
-            android:enabled="true"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher"
-            android:targetActivity=".MainActivity">
+            android:theme="@style/Theme.BatteryMonitor">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
-
-        <!-- Nothing-inspired dot-matrix launcher icon alias -->
-        <activity-alias
-            android:name=".MainActivityNothing"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_nothing"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_nothing"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- AMOLED Black launcher icon alias -->
-        <activity-alias
-            android:name=".MainActivityAmoled"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_amoled"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_amoled"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Material You launcher icon alias -->
-        <activity-alias
-            android:name=".MainActivityMaterialYou"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_material"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_material"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Light Theme launcher icon alias -->
-        <activity-alias
-            android:name=".MainActivityLight"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_light"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_light"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        </activity>
 
         <service
             android:name=".service.BatteryMonitorService"

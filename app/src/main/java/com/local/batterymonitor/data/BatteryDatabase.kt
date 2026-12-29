@@ -14,15 +14,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppCategoryEntity::class,
         AppCategoryOverrideEntity::class,
         HourlySummaryEntity::class,
-        DailySummaryEntity::class
+        DailySummaryEntity::class,
+        ForecastHistoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class BatteryDatabase : RoomDatabase() {
     abstract fun batteryDao(): BatteryDao
     abstract fun appCategoryDao(): AppCategoryDao
     abstract fun summaryDao(): SummaryDao
+    abstract fun forecastHistoryDao(): ForecastHistoryDao
 
     companion object {
         @Volatile
@@ -127,6 +129,24 @@ abstract class BatteryDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS forecast_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        predictedAtMs INTEGER NOT NULL,
+                        targetTimeMs INTEGER NOT NULL,
+                        predictedPercent INTEGER NOT NULL,
+                        rangeLow INTEGER NOT NULL,
+                        rangeHigh INTEGER NOT NULL,
+                        actualPercent INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BatteryDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -134,7 +154,7 @@ abstract class BatteryDatabase : RoomDatabase() {
                     BatteryDatabase::class.java,
                     "battery_monitor.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

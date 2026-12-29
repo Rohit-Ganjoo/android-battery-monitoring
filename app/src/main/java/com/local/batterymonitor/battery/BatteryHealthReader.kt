@@ -40,8 +40,10 @@ data class BatteryDetails(
     /** Estimated health % capped at 100%, computed ONLY from charging sessions gaining >= 40%. */
     val healthPercent: Float?,
     val healthStatus: String,
-    /** Cycle count > 0, or null if the device reports 0 or unavailable. */
+    /** Total number of charging sessions (>= 1 min), irrespective of percentage. */
     val cycleCount: Int?,
+    /** Number of charging sessions that reached strictly above 90%. */
+    val fullChargeCount: Int,
     val powerWatts: Float?,
     val chargingSummary: ChargingSummary?
 )
@@ -105,13 +107,16 @@ class BatteryDetailsReader(
             else -> "Unknown"
         }
 
-        // Cycle count: return null when device returns 0 or nothing
-        val cycleCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val raw = intent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1
-            if (raw > 0) raw else null
-        } else {
-            null
-        }
+        // App-tracked cycle count (every session >= 1 min, irrespective of %)
+        // and full charging count (every session reaching > 90%).
+        val isLiveSession = reading.isCharging && prefs.currentChargeStartMs > 0L
+        val liveDurationMs = if (isLiveSession) (reading.timestampMs - prefs.currentChargeStartMs).coerceAtLeast(0L) else 0L
+        val liveCountsAsCycle = isLiveSession && liveDurationMs >= MIN_SESSION_DURATION_MS
+        val liveMaxPct = maxOf(prefs.currentChargeMaxPercent, reading.batteryPercent)
+        val liveCountsAsFull = liveCountsAsCycle && liveMaxPct > FULL_CHARGE_THRESHOLD_PERCENT
+
+        val cycleCount = prefs.totalChargeCycles + if (liveCountsAsCycle) 1 else 0
+        val fullChargeCount = prefs.fullChargeCount + if (liveCountsAsFull) 1 else 0
 
         // Time to full charge (only while charging and < 100%)
         var timeToFullMs: Long? = null
@@ -199,6 +204,7 @@ class BatteryDetailsReader(
             healthPercent = healthPercent,
             healthStatus = healthStatus,
             cycleCount = cycleCount,
+            fullChargeCount = fullChargeCount,
             powerWatts = powerWatts,
             chargingSummary = summary
         )
@@ -220,6 +226,7 @@ class BatteryDetailsReader(
             prefs.currentChargePowerCount = if (positiveW > 0f) 1 else 0
             prefs.currentChargePeakPowerW = positiveW
             prefs.currentChargeMaxTempC = reading.temperatureC
+            prefs.currentChargeMaxPercent = reading.batteryPercent
         } else if (reading.isCharging && wasCharging) {
             val positiveW = powerWatts?.takeIf { it > 0f }
             if (positiveW != null) {
@@ -232,6 +239,9 @@ class BatteryDetailsReader(
             if (reading.temperatureC > prefs.currentChargeMaxTempC) {
                 prefs.currentChargeMaxTempC = reading.temperatureC
             }
+            if (reading.batteryPercent > prefs.currentChargeMaxPercent) {
+                prefs.currentChargeMaxPercent = reading.batteryPercent
+            }
             if (prefs.currentChargeStartMah <= 0f && remainingMah != null) {
                 prefs.currentChargeStartMah = remainingMah
             }
@@ -241,6 +251,7 @@ class BatteryDetailsReader(
             val durationMs = (endMs - startMs).coerceAtLeast(0L)
             val startPct = prefs.currentChargeStartPercent
             val endPct = reading.batteryPercent
+            val maxPct = maxOf(prefs.currentChargeMaxPercent, endPct)
             val gainPct = endPct - startPct
             val startMah = prefs.currentChargeStartMah
             val mahAdded = if (remainingMah != null && startMah > 0f) {
@@ -249,7 +260,15 @@ class BatteryDetailsReader(
                 0f
             }
 
-            // Ignore sessions shorter than 1 minute or with no % gain
+            // Count every charging session >= 1 minute irrespective of % gain
+            if (startMs > 0L && durationMs >= MIN_SESSION_DURATION_MS) {
+                prefs.totalChargeCycles = prefs.totalChargeCycles + 1
+                if (maxPct > FULL_CHARGE_THRESHOLD_PERCENT) {
+                    prefs.fullChargeCount = prefs.fullChargeCount + 1
+                }
+            }
+
+            // Ignore Charging Summary sessions shorter than 1 minute or with no % gain
             if (startMs > 0L && durationMs >= MIN_SESSION_DURATION_MS && gainPct >= MIN_SESSION_GAIN_PERCENT) {
                 val avgW = if (prefs.currentChargePowerCount > 0) {
                     (prefs.currentChargePowerSumW / prefs.currentChargePowerCount).toFloat()
@@ -283,6 +302,7 @@ class BatteryDetailsReader(
             prefs.currentChargePowerCount = 0
             prefs.currentChargePeakPowerW = 0f
             prefs.currentChargeMaxTempC = 0f
+            prefs.currentChargeMaxPercent = -1
         }
     }
 
@@ -304,5 +324,6 @@ class BatteryDetailsReader(
         const val MIN_SESSION_DURATION_MS = 60_000L
         const val MIN_SESSION_GAIN_PERCENT = 1
         const val MIN_HEALTH_GAIN_PERCENT = 40
+        const val FULL_CHARGE_THRESHOLD_PERCENT = 90
     }
 }

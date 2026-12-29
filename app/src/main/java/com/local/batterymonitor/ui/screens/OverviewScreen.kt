@@ -182,7 +182,10 @@ fun OverviewScreen(
 
         // 1. Hero Battery Card with animated Liquid Wave fill
         item {
-            HeroLiquidBatteryCard(reading = latestReading, waveColor = stateAccent)
+            HeroLiquidBatteryCard(
+                reading = latestReading,
+                waveColor = heroBatteryColor(latestReading?.batteryPercent, stateAccent)
+            )
         }
 
         // 2. Two-column tiles: Time remaining + Used since charge
@@ -454,6 +457,17 @@ private fun StatusPill(isRunning: Boolean, onClick: () -> Unit) {
                 color = BatteryColors.TextPrimary
             )
         }
+    }
+}
+
+private fun heroBatteryColor(percent: Int?, fallback: Color): Color {
+    val pct = percent ?: return fallback
+    return when {
+        pct >= 60 -> Color(0xFF2D9B2B) // Forest Green
+        pct >= 40 -> Color(0xFFFFD700) // Gold
+        pct >= 20 -> Color(0xFFFFA500) // Orange
+        pct > 5 -> Color(0xFFE12C2C)   // Red
+        else -> Color(0xFFD40000)      // Engineering Orange
     }
 }
 
@@ -848,7 +862,11 @@ private fun BatteryHealthCard(details: BatteryDetails?) {
             )
             InfoRow(
                 left = "Cycle count",
-                right = details?.cycleCount?.takeIf { it > 0 }?.toString() ?: "Not available"
+                right = details?.cycleCount?.toString() ?: "0"
+            )
+            InfoRow(
+                left = "Full charging count (>90%)",
+                right = details?.fullChargeCount?.toString() ?: "0"
             )
         }
     }
