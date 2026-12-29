@@ -48,7 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.local.batterymonitor.data.BackupManager
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.local.batterymonitor.data.AppPreferences
@@ -454,6 +460,141 @@ fun SettingsScreen(
                         color = BatteryColors.Charging
                     )
                 }
+            }
+        }
+
+        // Full Local Backup & Restore (survives uninstall)
+        item {
+            FullBackupRestoreCard()
+        }
+    }
+}
+
+@Composable
+private fun FullBackupRestoreCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isBusy by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var lastBackupUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val restorePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingRestoreUri = uri
+    }
+
+    pendingRestoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            containerColor = BatteryColors.SurfaceElevated,
+            title = { Text("Restore full backup?", color = BatteryColors.TextPrimary) },
+            text = {
+                Text(
+                    "This replaces your current battery history, summaries, categories, and settings with the selected backup file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BatteryColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestoreUri = null
+                    isBusy = true
+                    statusText = "Restoring backup…"
+                    scope.launch {
+                        val res = BackupManager.restoreFullBackup(context, uri)
+                        isBusy = false
+                        statusText = res.message
+                    }
+                }) {
+                    Text("Restore", color = BatteryColors.Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreUri = null }) {
+                    Text("Cancel", color = BatteryColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = BatteryColors.Surface),
+        border = BorderStroke(1.5.dp, BatteryColors.Accent.copy(alpha = 0.4f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Full Backup & Restore",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = BatteryColors.TextPrimary
+            )
+            Text(
+                text = "Saves your entire database (raw samples, summaries, categories, cycle counts) and settings as a ZIP in Downloads so it stays safe if you uninstall the app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BatteryColors.TextSecondary
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    enabled = !isBusy,
+                    onClick = {
+                        isBusy = true
+                        statusText = "Creating backup…"
+                        scope.launch {
+                            val res = BackupManager.createFullBackup(context)
+                            isBusy = false
+                            statusText = res.message
+                            if (res.success && res.uri != null) {
+                                lastBackupUri = res.uri
+                            }
+                        }
+                    },
+                    border = BorderStroke(1.dp, BatteryColors.Accent.copy(alpha = 0.7f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isBusy) "Working…" else "Back up", color = BatteryColors.Accent)
+                }
+                OutlinedButton(
+                    enabled = !isBusy,
+                    onClick = { restorePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                    border = BorderStroke(1.dp, BatteryColors.Border),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Restore", color = BatteryColors.TextPrimary)
+                }
+            }
+
+            if (lastBackupUri != null) {
+                OutlinedButton(
+                    onClick = { BackupManager.shareBackup(context, lastBackupUri!!) },
+                    border = BorderStroke(1.dp, BatteryColors.Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Share last backup", color = BatteryColors.TextSecondary)
+                }
+            }
+
+            if (statusText != null) {
+                Text(
+                    text = statusText!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (statusText!!.startsWith("Saved") || statusText!!.startsWith("Backup restored")) {
+                        BatteryColors.Charging
+                    } else {
+                        BatteryColors.TextSecondary
+                    }
+                )
             }
         }
     }

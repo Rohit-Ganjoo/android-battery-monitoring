@@ -147,6 +147,13 @@ abstract class BatteryDatabase : RoomDatabase() {
             }
         }
 
+        fun closeAndReset() {
+            synchronized(this) {
+                runCatching { instance?.close() }
+                instance = null
+            }
+        }
+
         fun getInstance(context: Context): BatteryDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
